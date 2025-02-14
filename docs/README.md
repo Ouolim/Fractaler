@@ -1,5 +1,17 @@
 ## Project Specification and Documentation
+[specification](specification.md).
 
-Put your project proposal in this folder and create a link from this [README](README.md).
+# How to install
+Clone with
+```
+git clone --recurse-submodules
+```
 
-Do the same with project documentation later.
+Now use a cmake-aware IDE or build in terminal with 
+```
+cd project/
+mkdir build
+cmake ..
+cmake --build .
+./Fractaler
+```
