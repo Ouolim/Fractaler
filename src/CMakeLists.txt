@@ -10,6 +10,8 @@ set(SDL_STATIC ON CACHE BOOL "" FORCE)
 
 add_subdirectory(SDL)
 
-add_executable(Fractaler main.cpp)
+add_executable(Fractaler main.cpp
+        point.h
+        point.cpp)
 target_link_libraries(Fractaler PRIVATE SDL3::SDL3)
 #target_link_libraries(Fractaler SDL3::SDL3)

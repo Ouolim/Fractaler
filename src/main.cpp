@@ -11,10 +11,12 @@
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
 
+#include "point.h"
+
 constexpr int SCREEN_WIDTH = 640*2;
 constexpr int SCREEN_HEIGHT = 640*2;
 constexpr int MAX_ITERATIONS = 200;
-constexpr int jobsize = 5;
+constexpr int jobsize = 64;
 
 // How many screens should we predict to each direction
 constexpr int prediction_size = 1;
@@ -28,27 +30,8 @@ using val_t = std::complex<double>;
 using payload = std::array<size_t, jobsize*jobsize>;
 
 
-struct Point {
-	// real and imaginary coordinates, in the form of multiples of scale
-	long int r;
-	long int i;
-	bool operator==(const Point & other) const noexcept {
-		return (this->r == other.r)  && (this->i  == other.i);
-	}
-};
-
 constexpr Point init_pos = {-1600, 800};
-
 constexpr double init_scale = 0.00125;
-
-std::ostream& operator<<(std::ostream& os, Point& point) {
-	auto* rbits = reinterpret_cast<uint64_t*>(&point.r);
-	auto* ibits = reinterpret_cast<uint64_t*>(&point.i);
-	// Print each bit of the 64-bit representation of the double
-	auto bit_r(*rbits);
-	auto bit_i(*ibits);
-	return os << "Point: real:" << bit_r<< " imag:" << bit_i << std::endl;
-}
 
 struct Job {
 	Point topLeft;
@@ -106,10 +89,86 @@ std::queue<std::pair<Job, payload>> result_queue;
 std::mutex result_mutex;
 std::mutex job_mutex;
 std::condition_variable job_cv;
-std::array<std::array<payload, container_width>, container_height> frame_buffer;
 
-// position of top left corner in multiples of scale
-Point frame_pos = {-static_cast<long int>(prediction_size * SCREEN_WIDTH) + init_pos.r , init_pos.i + prediction_size * SCREEN_HEIGHT};
+
+class FrameContainer {
+public:
+	std::array<std::array<payload, container_width>, container_height> frame_buffer{};
+	// position of top left corner in multiples of scale
+	Point frame_pos = {-static_cast<long int>(prediction_size * SCREEN_WIDTH) + init_pos.r , init_pos.i + prediction_size * SCREEN_HEIGHT};
+
+	int offset_r = 0;
+	int offset_i = 0;
+
+	void emplace_job(Job &job, const payload &payload) {
+		std::cout << "Inserting: " << job;
+		job.topLeft.i = frame_pos.i - job.topLeft.i;
+		std::cout << "indexImag:" << fix_imag((job.topLeft.i) / jobsize + offset_i) << " indexReal: " << fix_real((job.topLeft.r - frame_pos.r)/jobsize + offset_r) << std::endl;
+
+		frame_buffer[fix_imag((job.topLeft.i) / jobsize + offset_i)][fix_real((job.topLeft.r - frame_pos.r)/jobsize + offset_r)] = payload;
+	}
+
+	payload get_payload(Job &job) const {
+		job.topLeft.i = frame_pos.i - job.topLeft.i;
+		return frame_buffer[fix_imag((job.topLeft.i) / jobsize + offset_i)][fix_real((job.topLeft.r - frame_pos.r)/jobsize + offset_r)];
+	}
+
+	// looping list
+	static long int fix_real(long int real) {
+		assert(2*container_width > real);
+		assert(-2*container_width < real);
+
+		if (real >= container_width)
+			real -= container_width;
+		if (real < 0)
+			real += container_width;
+		return real;
+	}
+
+	static long int fix_imag(long int imag) {
+		assert(2*container_height > imag);
+		assert(-container_height < imag);
+
+		if (imag >= container_height)
+			imag -= container_height;
+		if (imag < 0)
+			imag += container_height;
+		return imag;
+	}
+
+	// shift view window to the right, creating new jobs in the left column (but in reality on the right side of the picture)
+	std::vector<Job> shift_right() {
+		auto newJobrR = frame_pos.r + container_width * jobsize;
+		// right column right next to the saved data
+		frame_pos.r += jobsize;
+		offset_r += 1;
+		if (offset_r >= container_width)
+			offset_r = 0;
+
+		std::vector<Job> r{};
+		for (int imag = 0; imag < container_height; imag++)
+			// todo scale
+			r.emplace_back(Job{newJobrR, frame_pos.i - imag * jobsize, init_scale});
+		return r;
+	}
+
+	std::vector<Job> shift_left() {
+		auto newJobrR = frame_pos.r - jobsize;
+		frame_pos.r -= jobsize;
+		offset_r -= 1;
+		if (offset_r <0)
+			offset_r = container_width-1;
+
+		std::vector<Job> r{};
+		for (int imag = 0; imag < container_height; imag++)
+			// todo scale
+				r.emplace_back(Job{newJobrR, frame_pos.i - imag * jobsize, init_scale});
+		return r;
+	}
+
+};
+
+FrameContainer container;
 
 // Worker thread
 [[noreturn]] void workerThread() {
@@ -139,18 +198,18 @@ Point frame_pos = {-static_cast<long int>(prediction_size * SCREEN_WIDTH) + init
 	}
 }
 
-void renderPayload(size_t x, size_t y, const payload p, int offset=0) {
+void renderPayload(const size_t x, const size_t y, const payload &p, const int offset=0) {
 	SDL_SetRenderDrawColor(renderer, 255, 255, 255, 255);
-	for (size_t i = 0; i<jobsize;i++) {
-		for (size_t j = 0; j<jobsize; j++) {
+	for (int i = 0; i<jobsize;i++) {
+		for (int j = 0; j<jobsize; j++) {
 			if (p[i*jobsize + j] == MAX_ITERATIONS)
 				SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
 			else
 				SDL_SetRenderDrawColor(renderer, 255, 255, 255, 255);
 
-			//if (i==jobsize-1 || j == jobsize-1)
-			//	SDL_SetRenderDrawColor(renderer, 255, 0, 0, 255);
-			SDL_RenderPoint(renderer, x+i-offset, y+j);
+			if (i==jobsize-1 || j == jobsize-1)
+				SDL_SetRenderDrawColor(renderer, 255, 0, 0, 255);
+			SDL_RenderPoint(renderer, i + x - offset, j + y);
 		}
 
 	}
@@ -164,20 +223,13 @@ void sdlMainLoop(SDL_Renderer* renderer) {
 
 	bool running = true;
 	while (running) {
-
 		// process data from result_q
 		{
 			std::lock_guard<std::mutex> lock(result_mutex);
 			while (!result_queue.empty()) {
 				auto [job, payload] = result_queue.front();
 				result_queue.pop();
-				job.topLeft.r -= frame_pos.r;
-				job.topLeft.i = frame_pos.i - job.topLeft.i;
-
-				job.topLeft.r /= jobsize;
-				job.topLeft.i /= jobsize;
-				std::cout << "inserted " << job;
-				frame_buffer[job.topLeft.i][job.topLeft.r] = payload;
+				container.emplace_job(job, payload);
 			}
 		}
 
@@ -190,20 +242,22 @@ void sdlMainLoop(SDL_Renderer* renderer) {
 			if (e.type == SDL_EVENT_KEY_DOWN) {
 				std::cout << e.key.key << std::endl;
 				if (e.key.key == SDLK_A) {
-					offset -= 1;
-					if (offset <= -jobsize) {
-						position.r -= jobsize;
-						offset = 0;
+					std::lock_guard<std::mutex> lock(job_mutex);
+					for (auto r:container.shift_left()) {
+						job_queue.push(r);
 					}
+					job_cv.notify_all();
 					position.r -= jobsize;
 					std::cout << position;
 				}
 				if (e.key.key == SDLK_D) {
-					offset += 1;
-					if (offset >= jobsize) {
-						position.r += jobsize;
-						offset = 0;
+					std::lock_guard<std::mutex> lock(job_mutex);
+					for (auto r:container.shift_right()) {
+						job_queue.push(r);
 					}
+					job_cv.notify_all();
+
+					position.r += jobsize;
 					std::cout << position;
 				}
 
@@ -225,16 +279,10 @@ void sdlMainLoop(SDL_Renderer* renderer) {
 			//SDL_SetRenderDrawColor(renderer, 255, 255, 255, 255);
 			 std::lock_guard<std::mutex> lock(result_mutex);
 			//auto j = Job{{position.r, position.i}, scale};
-			auto j = Job{{static_cast<int>(jobsize) + position.r ,- static_cast<int>(jobsize)+ position.i}, scale};
-
-			std::cout << "Top left job = " << j;
-			std::cout << (frame_pos.i - j.topLeft.i) / jobsize << " " << (j.topLeft.r - frame_pos.r)/jobsize << " "<< std::endl;
 			for (int real = -jobsize; real <= SCREEN_WIDTH; real += jobsize) {
 				for (int imag = -jobsize; imag <= SCREEN_HEIGHT; imag += jobsize) {
-					Job job = Job{{real + position.r, -imag + position.i}, scale};
-					job.topLeft.i = frame_pos.i - job.topLeft.i;
-
-					auto p = frame_buffer[(job.topLeft.i) / jobsize][(job.topLeft.r - frame_pos.r)/jobsize];
+					auto job = Job{{real + position.r, -imag + position.i}, scale};
+					auto p = container.get_payload(job);
 					renderPayload(real, imag, p, offset);
 				}
 			}
@@ -270,7 +318,7 @@ int main(int argc, char *args[]) {
 
 	for (int real = 0; real < container_width*jobsize; real+=jobsize) {
 		for (int imag = 0; imag < container_height*jobsize; imag+=jobsize) {
-			auto job = Job{ frame_pos.r + real, -imag + frame_pos.i, init_scale};
+			auto job = Job{ container.frame_pos.r + real, -imag + container.frame_pos.i, init_scale};
 	//		std::cout << "push" << job << std::endl;
 			job_queue.push(job);
 		}
