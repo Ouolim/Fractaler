@@ -156,7 +156,7 @@ public:
 		auto newJobrR = frame_pos.r - jobsize;
 		frame_pos.r -= jobsize;
 		offset_r -= 1;
-		if (offset_r <0)
+		if (offset_r < 0)
 			offset_r = container_width-1;
 
 		std::vector<Job> r{};
@@ -166,6 +166,34 @@ public:
 		return r;
 	}
 
+	std::vector<Job> shift_up() {
+		auto newJobrI = frame_pos.i + jobsize;
+		frame_pos.i += jobsize;
+		offset_i -= 1;
+
+		if (offset_i <0)
+			offset_i = container_height - 1;
+		std::vector<Job> r{};
+		for (int real = 0; real < container_height; real++)
+			// todo scale
+			r.emplace_back(Job{frame_pos.r + real * jobsize, newJobrI, init_scale});
+		return r;
+	}
+
+	std::vector<Job> shift_down() {
+		auto newJobrI = frame_pos.i - container_height * jobsize;
+		frame_pos.i -= jobsize;
+		offset_i += 1;
+		if (offset_i >= container_height)
+			offset_i = 0;
+
+
+		std::vector<Job> r{};
+		for (int real = 0; real < container_height; real++)
+			// todo scale
+				r.emplace_back(Job{frame_pos.r + real * jobsize, newJobrI, init_scale});
+		return r;
+	}
 };
 
 FrameContainer container;
@@ -262,11 +290,21 @@ void sdlMainLoop(SDL_Renderer* renderer) {
 				}
 
 				if (e.key.key == SDLK_W) {
+					std::lock_guard<std::mutex> lock(job_mutex);
+					for (auto r:container.shift_up()) {
+						job_queue.push(r);
+					}
+					job_cv.notify_all();
 					position.i += jobsize;
 					std::cout << position;
 				}
 
 				if (e.key.key == SDLK_S) {
+					std::lock_guard<std::mutex> lock(job_mutex);
+					for (auto r:container.shift_down()) {
+						job_queue.push(r);
+					}
+					job_cv.notify_all();
 					position.i -= jobsize;
 					std::cout << position;
 				}
