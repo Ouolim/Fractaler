@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <iostream>
 #include <mutex>
+#include <optional>
 #include <queue>
 #include <thread>
 #include <SDL3/SDL.h>
@@ -46,7 +47,6 @@ struct Job {
 std::ostream& operator<<(std::ostream& os, const Job& job) {
 	return os << "Job: real:" << job.topLeft.r << " imag:" << job.topLeft.i << ", scale:" << job.scale << std::endl;
 }
-
 
 bool init() {
 	if (!SDL_Init(SDL_INIT_VIDEO)) {
@@ -90,7 +90,6 @@ std::mutex result_mutex;
 std::mutex job_mutex;
 std::condition_variable job_cv;
 
-
 class FrameContainer {
 public:
 	std::array<std::array<payload, container_width>, container_height> frame_buffer{};
@@ -101,20 +100,24 @@ public:
 	int offset_i = 0;
 
 	void emplace_job(Job &job, const payload &payload) {
-		std::cout << "Inserting: " << job;
-		job.topLeft.i = frame_pos.i - job.topLeft.i;
-		std::cout << "indexImag:" << fix_imag((job.topLeft.i) / jobsize + offset_i) << " indexReal: " << fix_real((job.topLeft.r - frame_pos.r)/jobsize + offset_r) << std::endl;
+		auto p = JobToIndex(job);
+		std::cout << "Emplace to index" << p-> second << " " << p->first << std::endl;
+		// if in-bounds
+		if (p)
+			frame_buffer[p->second][p->first] = payload;
 
-		frame_buffer[fix_imag((job.topLeft.i) / jobsize + offset_i)][fix_real((job.topLeft.r - frame_pos.r)/jobsize + offset_r)] = payload;
 	}
 
 	payload get_payload(Job &job) const {
-		job.topLeft.i = frame_pos.i - job.topLeft.i;
-		return frame_buffer[fix_imag((job.topLeft.i) / jobsize + offset_i)][fix_real((job.topLeft.r - frame_pos.r)/jobsize + offset_r)];
+		auto p = JobToIndex(job);
+		// job out of bounds should not be accessed
+		assert(p);
+		// if in-bounds
+		return	frame_buffer[p->second][p->first];
 	}
 
 	// looping list
-	static long int fix_real(long int real) {
+	static size_t fix_real(long int real) {
 		assert(2*container_width > real);
 		assert(-2*container_width < real);
 
@@ -193,6 +196,21 @@ public:
 			// todo scale
 				r.emplace_back(Job{frame_pos.r + real * jobsize, newJobrI, init_scale});
 		return r;
+	}
+private:
+	[[nodiscard]] std::optional<std::pair<size_t, size_t>> JobToIndex(const Job &job) const {
+		// out of saved bounds
+		if (job.topLeft.r < frame_pos.r || (frame_pos.r + jobsize * (container_width) <= job.topLeft.r))
+			return std::nullopt;
+		if (job.topLeft.i > frame_pos.i || frame_pos.i - jobsize * container_height >= job.topLeft.i)
+			return std::nullopt;
+
+		auto real = (job.topLeft.r - frame_pos.r) / jobsize + offset_r;
+		// notice flipped signs, because imaginary goes from positive to negative
+		auto imag = (frame_pos.i - job.topLeft.i) / jobsize + offset_i;
+
+		return std::make_pair(fix_real(real), fix_imag(imag));
+
 	}
 };
 
@@ -308,7 +326,6 @@ void sdlMainLoop(SDL_Renderer* renderer) {
 					position.i -= jobsize;
 					std::cout << position;
 				}
-
 			}
 		}
 		{
@@ -372,7 +389,6 @@ int main(int argc, char *args[]) {
 
 	job_cv.notify_all();
 	sdlMainLoop(renderer);
-
 	close();
 	return 0;
 }
