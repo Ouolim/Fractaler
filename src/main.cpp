@@ -14,25 +14,27 @@
 
 #include "point.h"
 
-constexpr int SCREEN_WIDTH = 640*2;
-constexpr int SCREEN_HEIGHT = 640*2;
-constexpr int MAX_ITERATIONS = 200;
-constexpr int jobsize = 64;
+constexpr int SCREEN_WIDTH = 512*2;
+constexpr int SCREEN_HEIGHT = 512*2;
+constexpr int MAX_ITERATIONS = 300;
+// dont change this!
+constexpr float ZOOMING_FACTOR = 0.5;
+constexpr int jobsize = 256;
 
 // How many screens should we predict to each direction
 constexpr int prediction_size = 1;
 constexpr int container_width = (SCREEN_WIDTH / jobsize) * (1 + 2*prediction_size);
 constexpr int container_height = (SCREEN_HEIGHT / jobsize) * (1 + 2*prediction_size);
 
+// how many jobs are there to each direction from center job
+constexpr auto side_jobs_imag = ((SCREEN_HEIGHT * (1 + 2 * prediction_size))/jobsize) / 2;
+constexpr auto side_jobs_real = ((SCREEN_WIDTH *  (1 + 2 * prediction_size))/jobsize) / 2;
+
 SDL_Window *window = nullptr;
 SDL_Renderer *renderer = nullptr;
 
 using val_t = std::complex<double>;
 using payload = std::array<size_t, jobsize*jobsize>;
-
-
-constexpr Point init_pos = {-1600, 800};
-constexpr double init_scale = 0.00125;
 
 struct Job {
 	Point topLeft;
@@ -78,8 +80,8 @@ uint32_t escapeIteration(const double real, const double imag) {
 
 	while (++iterations < MAX_ITERATIONS) {
 		z = z*z + c;
-		if (abs(z) >= 2)
-			break;
+	if (std::norm(z) >= 4.0)
+		break;
 	}
 	return iterations;
 }
@@ -90,18 +92,30 @@ std::mutex result_mutex;
 std::mutex job_mutex;
 std::condition_variable job_cv;
 
+constexpr Point init_pos = {-512, 512};
+constexpr double init_scale = 0.00125;
+
+
 class FrameContainer {
 public:
-	std::array<std::array<payload, container_width>, container_height> frame_buffer{};
-	// position of top left corner in multiples of scale
+	std::vector<std::vector<payload>> frame_buffer;
+	// position of top left corner in multiples of scale at the start of the program
 	Point frame_pos = {-static_cast<long int>(prediction_size * SCREEN_WIDTH) + init_pos.r , init_pos.i + prediction_size * SCREEN_HEIGHT};
 
 	int offset_r = 0;
 	int offset_i = 0;
+	double scale;
+
+	explicit FrameContainer(const double scale=0): scale(scale) {
+		frame_buffer.reserve(container_height);
+		for (auto i = 0; i< container_width; ++i)
+			frame_buffer.emplace_back(container_width);
+	}
 
 	void emplace_job(Job &job, const payload &payload) {
+		assert(job.scale == scale);
 		auto p = JobToIndex(job);
-		std::cout << "Emplace to index" << p-> second << " " << p->first << std::endl;
+		//std::cout << "Emplace to index" << p-> second << " " << p->first << std::endl;
 		// if in-bounds
 		if (p)
 			frame_buffer[p->second][p->first] = payload;
@@ -139,62 +153,75 @@ public:
 		return imag;
 	}
 
-	// shift view window to the right, creating new jobs in the left column (but in reality on the right side of the picture)
-	std::vector<Job> shift_right() {
-		auto newJobrR = frame_pos.r + container_width * jobsize;
-		// right column right next to the saved data
-		frame_pos.r += jobsize;
-		offset_r += 1;
-		if (offset_r >= container_width)
-			offset_r = 0;
-
+	[[nodiscard]] std::vector<Job> jobs_inside() const {
 		std::vector<Job> r{};
-		for (int imag = 0; imag < container_height; imag++)
-			// todo scale
-			r.emplace_back(Job{newJobrR, frame_pos.i - imag * jobsize, init_scale});
+		r.reserve(container_height * container_width);
+		for (int real = 0; real < container_width; ++real) {
+			for (int imag = 0; imag < container_height; ++imag) {
+				r.emplace_back(Job{frame_pos.r + real*jobsize, frame_pos.i - imag*jobsize, scale});
+			}
+		}
 		return r;
 	}
 
-	std::vector<Job> shift_left() {
-		auto newJobrR = frame_pos.r - jobsize;
-		frame_pos.r -= jobsize;
-		offset_r -= 1;
-		if (offset_r < 0)
-			offset_r = container_width-1;
-
+	// shift view window, creating new jobs in the new column (or row) in that direction
+	std::vector<Job> shift_right(size_t amount=1) {
 		std::vector<Job> r{};
-		for (int imag = 0; imag < container_height; imag++)
-			// todo scale
-				r.emplace_back(Job{newJobrR, frame_pos.i - imag * jobsize, init_scale});
+		for (size_t i =0; i<amount;++i) {
+			auto newJobrR = frame_pos.r + container_width * jobsize;
+			frame_pos.r += jobsize;
+			offset_r += 1;
+			if (offset_r >= container_width)
+				offset_r = 0;
+
+			for (int imag = 0; imag < container_height; imag++)
+				r.emplace_back(Job{newJobrR, frame_pos.i - imag * jobsize, scale});
+		}
 		return r;
 	}
 
-	std::vector<Job> shift_up() {
-		auto newJobrI = frame_pos.i + jobsize;
-		frame_pos.i += jobsize;
-		offset_i -= 1;
-
-		if (offset_i <0)
-			offset_i = container_height - 1;
+	std::vector<Job> shift_left(size_t amount=1) {
 		std::vector<Job> r{};
-		for (int real = 0; real < container_height; real++)
-			// todo scale
-			r.emplace_back(Job{frame_pos.r + real * jobsize, newJobrI, init_scale});
+		for (size_t i =0; i<amount;++i) {
+			auto newJobrR = frame_pos.r - jobsize;
+			frame_pos.r -= jobsize;
+			offset_r -= 1;
+			if (offset_r < 0)
+				offset_r = container_width - 1;
+
+			for (int imag = 0; imag < container_height; imag++)
+				r.emplace_back(Job{newJobrR, frame_pos.i - imag * jobsize, scale});
+		}
 		return r;
 	}
 
-	std::vector<Job> shift_down() {
-		auto newJobrI = frame_pos.i - container_height * jobsize;
-		frame_pos.i -= jobsize;
-		offset_i += 1;
-		if (offset_i >= container_height)
-			offset_i = 0;
-
-
+	std::vector<Job> shift_up(size_t amount=1) {
 		std::vector<Job> r{};
-		for (int real = 0; real < container_height; real++)
-			// todo scale
-				r.emplace_back(Job{frame_pos.r + real * jobsize, newJobrI, init_scale});
+		for (size_t i =0; i<amount;++i) {
+			auto newJobrI = frame_pos.i + jobsize;
+			frame_pos.i += jobsize;
+			offset_i -= 1;
+			if (offset_i <0)
+				offset_i = container_height - 1;
+
+			for (int real = 0; real < container_height; real++)
+				r.emplace_back(Job{frame_pos.r + real * jobsize, newJobrI, scale});
+		}
+		return r;
+	}
+
+	std::vector<Job> shift_down(size_t amount=1) {
+		std::vector<Job> r{};
+		for (size_t i =0; i<amount;++i) {
+			auto newJobrI = frame_pos.i - container_height * jobsize;
+			frame_pos.i -= jobsize;
+			offset_i += 1;
+			if (offset_i >= container_height)
+				offset_i = 0;
+
+			for (int real = 0; real < container_height; real++)
+				r.emplace_back(Job{frame_pos.r + real * jobsize, newJobrI, scale});
+		}
 		return r;
 	}
 private:
@@ -205,8 +232,8 @@ private:
 		if (job.topLeft.i > frame_pos.i || frame_pos.i - jobsize * container_height >= job.topLeft.i)
 			return std::nullopt;
 
+		// notice flipped signs in imag, because imaginary goes from positive to negative
 		auto real = (job.topLeft.r - frame_pos.r) / jobsize + offset_r;
-		// notice flipped signs, because imaginary goes from positive to negative
 		auto imag = (frame_pos.i - job.topLeft.i) / jobsize + offset_i;
 
 		return std::make_pair(fix_real(real), fix_imag(imag));
@@ -214,7 +241,9 @@ private:
 	}
 };
 
-FrameContainer container;
+static std::array<std::unique_ptr<FrameContainer>, 2*prediction_size + 1> layers;
+int layer_index = prediction_size;
+double leftmost_scale, rightmost_scale;
 
 // Worker thread
 [[noreturn]] void workerThread() {
@@ -261,6 +290,30 @@ void renderPayload(const size_t x, const size_t y, const payload &p, const int o
 	}
 }
 
+void flush_jobs() {
+	if (job_queue.size() > container_height*container_height*(prediction_size*2+1)){
+		std::unique_lock<std::mutex> lock(job_mutex);
+		std::vector<Job> buffer{};
+		buffer.reserve(job_queue.size());
+		while (!job_queue.empty()){
+			auto job = job_queue.front();
+			job_queue.pop();
+			for (auto const &layer:layers)
+				if (job.scale == layer->scale) {
+					if (job.topLeft.r < layer->frame_pos.r || (layer->frame_pos.r + jobsize * (container_width) <= job.topLeft.r) ||
+					(job.topLeft.i > layer->frame_pos.i || layer->frame_pos.i - jobsize * container_height >= job.topLeft.i)) {
+						break;
+					}
+					buffer.emplace_back(job);
+				}
+		}
+
+		for (auto job:buffer)
+			job_queue.push(job);
+	}
+
+}
+
 void sdlMainLoop(SDL_Renderer* renderer) {
 	// initial position
 	Point position = init_pos;
@@ -269,13 +322,20 @@ void sdlMainLoop(SDL_Renderer* renderer) {
 
 	bool running = true;
 	while (running) {
+		flush_jobs();
+		std::cout << job_queue.size() << "\n";
 		// process data from result_q
 		{
 			std::lock_guard<std::mutex> lock(result_mutex);
 			while (!result_queue.empty()) {
 				auto [job, payload] = result_queue.front();
 				result_queue.pop();
-				container.emplace_job(job, payload);
+
+				for (auto const &layer:layers)
+					if (layer->scale == job.scale) {
+						layer->emplace_job(job, payload);
+						break;
+					}
 			}
 		}
 
@@ -286,45 +346,118 @@ void sdlMainLoop(SDL_Renderer* renderer) {
 				running = false;
 
 			if (e.type == SDL_EVENT_KEY_DOWN) {
-				std::cout << e.key.key << std::endl;
 				if (e.key.key == SDLK_A) {
 					std::lock_guard<std::mutex> lock(job_mutex);
-					for (auto r:container.shift_left()) {
-						job_queue.push(r);
+
+					// we need to shift_left each subsequent FrameContainer by 2^distance from now
+					// see docs for details, its same with other directions
+					auto times = 1;
+					for (int i = 0; i <= prediction_size; ++i) {
+						for (auto r:layers[(layer_index + i)% (2*prediction_size + 1)]->shift_left(times))
+							job_queue.push(r);
+						times *= 2;
 					}
+
 					job_cv.notify_all();
 					position.r -= jobsize;
-					std::cout << position;
 				}
 				if (e.key.key == SDLK_D) {
 					std::lock_guard<std::mutex> lock(job_mutex);
-					for (auto r:container.shift_right()) {
-						job_queue.push(r);
+					auto times = 1;
+					for (int i = 0; i <= prediction_size; ++i) {
+						for (auto r:layers[(layer_index + i) % (2*prediction_size + 1)]->shift_right(times))
+							job_queue.push(r);
+						times *= 2;
 					}
 					job_cv.notify_all();
-
 					position.r += jobsize;
-					std::cout << position;
 				}
 
 				if (e.key.key == SDLK_W) {
 					std::lock_guard<std::mutex> lock(job_mutex);
-					for (auto r:container.shift_up()) {
-						job_queue.push(r);
+
+					auto times = 1;
+					for (int i = 0; i <= prediction_size; ++i) {
+						for (auto r:layers[(layer_index + i)% (2*prediction_size + 1)]->shift_up(times))
+							job_queue.push(r);
+						times *= 2;
 					}
 					job_cv.notify_all();
 					position.i += jobsize;
-					std::cout << position;
 				}
 
 				if (e.key.key == SDLK_S) {
 					std::lock_guard<std::mutex> lock(job_mutex);
-					for (auto r:container.shift_down()) {
-						job_queue.push(r);
+
+					auto times = 1;
+					for (int i = 0; i <= prediction_size; ++i) {
+						for (auto r:layers[(layer_index + i)% (2*prediction_size + 1)]->shift_down(times))
+							job_queue.push(r);
+						times *= 2;
 					}
 					job_cv.notify_all();
 					position.i -= jobsize;
-					std::cout << position;
+				}
+
+				// zoom in
+				if (e.key.key == SDLK_J) {
+					scale = scale * ZOOMING_FACTOR;
+					auto newFreeIndex = layer_index - prediction_size;
+					if (newFreeIndex < 0)
+						newFreeIndex += layers.size();
+
+					layer_index += 1;
+					if (layer_index >= layers.size())
+						layer_index = 0;
+
+					rightmost_scale = rightmost_scale * ZOOMING_FACTOR;
+					if (newFreeIndex == layers.size() - 1)
+						leftmost_scale = layers[0]->scale;
+					else
+						leftmost_scale = layers[newFreeIndex + 1]->scale;
+
+					auto center = position;
+					center.i = center.i + (prediction_size * SCREEN_HEIGHT) - jobsize * side_jobs_imag;
+					center.r = center.r - (prediction_size * SCREEN_WIDTH) + jobsize * side_jobs_real;
+					layers[newFreeIndex]->scale = rightmost_scale;
+					layers[newFreeIndex]->frame_pos.i = center.i * (2 << prediction_size) + jobsize * side_jobs_imag;
+					layers[newFreeIndex]->frame_pos.r = center.r * (2 << prediction_size) - jobsize * side_jobs_imag;
+					std::cout << "New frame buffer at index" << newFreeIndex << "topleft:" << layers[newFreeIndex]->frame_pos << std::endl;
+					for (auto job:layers[newFreeIndex]->jobs_inside())
+						job_queue.push(job);
+					job_cv.notify_all();
+
+					position.i = layers[layer_index]->frame_pos.i - SCREEN_HEIGHT * prediction_size;
+					position.r = layers[layer_index]->frame_pos.r + SCREEN_HEIGHT * prediction_size;
+					std::cout << "J pressed, newFreeIndex:" << newFreeIndex << " rightmostcale = " << rightmost_scale << " leftmostcale = "<<leftmost_scale << std::endl;
+
+				}
+
+				// zoom out
+				if (e.key.key == SDLK_K) {
+					scale /= ZOOMING_FACTOR;
+
+					auto newFreeIndex = layer_index + prediction_size;
+					if (newFreeIndex >= layers.size())
+						newFreeIndex -= layers.size();
+
+					layer_index -= 1;
+					if (layer_index < 0)
+						layer_index = layers.size() - 1;
+					leftmost_scale = leftmost_scale / ZOOMING_FACTOR;
+
+
+					if (newFreeIndex == 0)
+						rightmost_scale = layers.back()->scale;
+					else
+						rightmost_scale = layers[newFreeIndex - 1]->scale;
+					layers[newFreeIndex]->scale = leftmost_scale;
+					for (auto job:layers[newFreeIndex]->jobs_inside())
+						job_queue.push(job);
+					job_cv.notify_all();
+					position.i = layers[layer_index]->frame_pos.i - SCREEN_HEIGHT * prediction_size;
+					position.r = layers[layer_index]->frame_pos.r + SCREEN_HEIGHT * prediction_size;
+
 				}
 			}
 		}
@@ -337,19 +470,21 @@ void sdlMainLoop(SDL_Renderer* renderer) {
 			for (int real = -jobsize; real <= SCREEN_WIDTH; real += jobsize) {
 				for (int imag = -jobsize; imag <= SCREEN_HEIGHT; imag += jobsize) {
 					auto job = Job{{real + position.r, -imag + position.i}, scale};
-					auto p = container.get_payload(job);
+
+					auto p = layers[layer_index]->get_payload(job);
 					renderPayload(real, imag, p, offset);
 				}
 			}
 		}
 
 		SDL_RenderPresent(renderer);
-	//	SDL_Delay(60); // ~60 FPS
+		SDL_Delay(10); // ~60 FPS
 	}
 }
 
 
 int main(int argc, char *args[]) {
+
 	(void) argc;
 	(void) args;
 
@@ -362,23 +497,60 @@ int main(int argc, char *args[]) {
 	// populate the q with starting jobs
 	assert(SCREEN_WIDTH%jobsize == 0);
 	assert(SCREEN_HEIGHT % jobsize == 0);
+	assert((SCREEN_HEIGHT / jobsize) %2 == 0);
+	assert((SCREEN_WIDTH / jobsize) %2 == 0);
+	assert(layer_index < 100);
 
-	for (int i = 0; i < SCREEN_WIDTH; i += jobsize) {
-		for (int j = 0; j < SCREEN_HEIGHT; j += jobsize) {
-			auto job = Job{{init_pos.r + i, -j + init_pos.i}, init_scale};
-	//		std::cout << "push" << job << std::endl;
-			job_queue.push(job);
-		}
+
+	std::cout << "Lets start" << std::endl;
+
+	for (auto & layer : layers) {
+		layer = std::make_unique<FrameContainer>(FrameContainer());
+	}
+	std::cout << "Allocated" << std::endl;
+
+	auto center = init_pos;
+	center.i = center.i + (prediction_size * SCREEN_HEIGHT) - jobsize * side_jobs_imag;
+	center.r = center.r - (prediction_size * SCREEN_WIDTH) + jobsize * side_jobs_real;
+	std::cout << "Center" << center;
+	auto scale = init_scale;
+
+	for (int i = layer_index; i>=0; i--) {
+		layers[i]->frame_pos.i = center.i + jobsize * side_jobs_imag;
+		layers[i]->frame_pos.r = center.r - jobsize * side_jobs_real;
+		layers[i]->scale = scale;
+
+		scale /= ZOOMING_FACTOR;
+		center.i /= 2;
+		center.r /= 2;
 	}
 
-	for (int real = 0; real < container_width*jobsize; real+=jobsize) {
-		for (int imag = 0; imag < container_height*jobsize; imag+=jobsize) {
-			auto job = Job{ container.frame_pos.r + real, -imag + container.frame_pos.i, init_scale};
-	//		std::cout << "push" << job << std::endl;
-			job_queue.push(job);
-		}
-	}
+	leftmost_scale = layers[0]->scale;
+	scale = init_scale;
+	center = init_pos;
+	center.i = center.i + (prediction_size * SCREEN_HEIGHT) - jobsize * side_jobs_imag;
+	center.r = center.r - (prediction_size * SCREEN_WIDTH) + jobsize * side_jobs_real;
+	for (size_t i = layer_index + 1; i < layers.size(); ++i) {
+		std::cout << "Center" << center;
 
+		scale *= ZOOMING_FACTOR;
+		center.i *= 2;
+		center.r *= 2;
+
+		layers[i]->frame_pos.i = center.i + jobsize * side_jobs_imag;
+		layers[i]->frame_pos.r = center.r - jobsize * side_jobs_real;
+		layers[i]->scale = scale;
+
+	}
+	std::cout << layers[layer_index]->frame_pos << " <- looking at, next after zoom ->" << layers[layer_index + 1]->frame_pos;
+
+	rightmost_scale = layers[layers.size()-1]->scale;
+	std::cout << "Done populating with jobs" << std::endl;
+
+	for (auto const &layer:layers)
+		for (auto job:layer->jobs_inside())
+			job_queue.push(job);
+	std::cout << "Done populating with jobs" << std::endl;
 
 	// Launch worker threads
 	const size_t numThreads = std::thread::hardware_concurrency();
