@@ -33,6 +33,7 @@ void close() {
     SDL_Quit();
 }
 
+// this could be swapped for other function
 RGB escape_color(const uint32_t iter){
     if (iter == MAX_ITERATIONS) {
         return {0,0,0}; // black
