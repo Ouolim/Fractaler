@@ -16,8 +16,9 @@
 
 constexpr int SCREEN_WIDTH = 512*2;
 constexpr int SCREEN_HEIGHT = 512*2;
-constexpr int MAX_ITERATIONS = 300;
-// dont change this!
+constexpr int MAX_ITERATIONS = 1000;
+
+// dont change this, core functionality asserts this!
 constexpr float ZOOMING_FACTOR = 0.5;
 constexpr int jobsize = 256;
 
@@ -99,6 +100,8 @@ constexpr double init_scale = 0.00125;
 class FrameContainer {
 public:
 	std::vector<std::vector<payload>> frame_buffer;
+    std::vector<bool> valid = std::vector<bool>(container_height * container_width);
+
 	// position of top left corner in multiples of scale at the start of the program
 	Point frame_pos = {-static_cast<long int>(prediction_size * SCREEN_WIDTH) + init_pos.r , init_pos.i + prediction_size * SCREEN_HEIGHT};
 
@@ -112,14 +115,19 @@ public:
 			frame_buffer.emplace_back(container_width);
 	}
 
+	void invalidate() {
+		valid = std::vector<bool>(container_height * container_width);
+	}
+
 	void emplace_job(Job &job, const payload &payload) {
 		assert(job.scale == scale);
 		auto p = JobToIndex(job);
 		//std::cout << "Emplace to index" << p-> second << " " << p->first << std::endl;
 		// if in-bounds
-		if (p)
+		if (p) {
+			valid[p-> second * container_height + p->first] = true;
 			frame_buffer[p->second][p->first] = payload;
-
+		}
 	}
 
 	payload get_payload(Job &job) const {
@@ -127,7 +135,9 @@ public:
 		// job out of bounds should not be accessed
 		assert(p);
 		// if in-bounds
-		return	frame_buffer[p->second][p->first];
+		if (valid[p->second*container_height + p-> first])
+			return	frame_buffer[p->second][p->first];
+		return {0};
 	}
 
 	// looping list
@@ -224,6 +234,7 @@ public:
 		}
 		return r;
 	}
+
 private:
 	[[nodiscard]] std::optional<std::pair<size_t, size_t>> JobToIndex(const Job &job) const {
 		// out of saved bounds
@@ -269,29 +280,52 @@ double leftmost_scale, rightmost_scale;
 			std::lock_guard<std::mutex> lock(result_mutex);
 			result_queue.emplace(job, result);
 		}
-
 	}
 }
 
 void renderPayload(const size_t x, const size_t y, const payload &p, const int offset=0) {
-	SDL_SetRenderDrawColor(renderer, 255, 255, 255, 255);
-	for (int i = 0; i<jobsize;i++) {
-		for (int j = 0; j<jobsize; j++) {
-			if (p[i*jobsize + j] == MAX_ITERATIONS)
-				SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
-			else
-				SDL_SetRenderDrawColor(renderer, 255, 255, 255, 255);
+	static SDL_Texture *texture = SDL_CreateTexture(renderer,
+		SDL_PIXELFORMAT_RGBA8888,
+		SDL_TEXTUREACCESS_STREAMING,
+		jobsize, jobsize);
 
-			if (i==jobsize-1 || j == jobsize-1)
-				SDL_SetRenderDrawColor(renderer, 255, 0, 0, 255);
-			SDL_RenderPoint(renderer, i + x - offset, j + y);
-		}
-
+	void *pixels;
+	int pitch;
+	if (SDL_LockTexture(texture, NULL, &pixels, &pitch) == false ) {
+		SDL_Log("Failed to lock texture: %s", SDL_GetError());
+		return;
 	}
+
+	auto *dst = static_cast<uint32_t *>(pixels);
+
+	for (int i = 0; i < jobsize; ++i) {
+		for (int j = 0; j < jobsize; ++j) {
+			const size_t idx = i * jobsize + j;
+			uint32_t color;
+
+			if (i == 0 || j == 0) {
+				color = 0xFF0000FF; // red border
+			} else if (p[idx] == MAX_ITERATIONS) {
+				color = 0x000000FF; // black
+			} else {
+				color = 0xFFFFFFFF; // white
+			}
+
+			dst[j * jobsize + i] = color;
+		}
+	}
+
+	SDL_UnlockTexture(texture);
+
+	const SDL_FRect dst_rect = { static_cast<float>(x), static_cast<float>(y),
+								static_cast<float>(jobsize), static_cast<float>(jobsize)};
+
+	SDL_RenderTexture(renderer, texture, NULL, &dst_rect);
 }
 
+
 void flush_jobs() {
-	if (job_queue.size() > container_height*container_height*(prediction_size*2+1)){
+	if (job_queue.size() > container_height*(prediction_size*2+1)){
 		std::unique_lock<std::mutex> lock(job_mutex);
 		std::vector<Job> buffer{};
 		buffer.reserve(job_queue.size());
@@ -322,8 +356,8 @@ void sdlMainLoop(SDL_Renderer* renderer) {
 
 	bool running = true;
 	while (running) {
-		flush_jobs();
 		std::cout << job_queue.size() << "\n";
+
 		// process data from result_q
 		{
 			std::lock_guard<std::mutex> lock(result_mutex);
@@ -422,6 +456,7 @@ void sdlMainLoop(SDL_Renderer* renderer) {
 					layers[newFreeIndex]->scale = rightmost_scale;
 					layers[newFreeIndex]->frame_pos.i = center.i * (2 << prediction_size) + jobsize * side_jobs_imag;
 					layers[newFreeIndex]->frame_pos.r = center.r * (2 << prediction_size) - jobsize * side_jobs_imag;
+					layers[newFreeIndex]->invalidate();
 					std::cout << "New frame buffer at index" << newFreeIndex << "topleft:" << layers[newFreeIndex]->frame_pos << std::endl;
 					for (auto job:layers[newFreeIndex]->jobs_inside())
 						job_queue.push(job);
@@ -451,7 +486,14 @@ void sdlMainLoop(SDL_Renderer* renderer) {
 						rightmost_scale = layers.back()->scale;
 					else
 						rightmost_scale = layers[newFreeIndex - 1]->scale;
+					auto center = position;
+					center.i = center.i + (prediction_size * SCREEN_HEIGHT) - jobsize * side_jobs_imag;
+					center.r = center.r - (prediction_size * SCREEN_WIDTH) + jobsize * side_jobs_real;
 					layers[newFreeIndex]->scale = leftmost_scale;
+					layers[newFreeIndex]->frame_pos.i = center.i / (2 << prediction_size) + jobsize * side_jobs_imag;
+					layers[newFreeIndex]->frame_pos.r = center.r / (2 << prediction_size) - jobsize * side_jobs_imag;
+					layers[newFreeIndex]->invalidate();
+
 					for (auto job:layers[newFreeIndex]->jobs_inside())
 						job_queue.push(job);
 					job_cv.notify_all();
@@ -461,12 +503,11 @@ void sdlMainLoop(SDL_Renderer* renderer) {
 				}
 			}
 		}
+		// render visible payloads on screen
 		{
-			//SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
-			//SDL_RenderClear(renderer); // Clear the screen
-			//SDL_SetRenderDrawColor(renderer, 255, 255, 255, 255);
 			 std::lock_guard<std::mutex> lock(result_mutex);
-			//auto j = Job{{position.r, position.i}, scale};
+
+			// render on screen
 			for (int real = -jobsize; real <= SCREEN_WIDTH; real += jobsize) {
 				for (int imag = -jobsize; imag <= SCREEN_HEIGHT; imag += jobsize) {
 					auto job = Job{{real + position.r, -imag + position.i}, scale};
@@ -478,13 +519,12 @@ void sdlMainLoop(SDL_Renderer* renderer) {
 		}
 
 		SDL_RenderPresent(renderer);
-		SDL_Delay(10); // ~60 FPS
+		SDL_Delay(16); // ~60 FPS
 	}
 }
 
 
 int main(int argc, char *args[]) {
-
 	(void) argc;
 	(void) args;
 
@@ -499,8 +539,7 @@ int main(int argc, char *args[]) {
 	assert(SCREEN_HEIGHT % jobsize == 0);
 	assert((SCREEN_HEIGHT / jobsize) %2 == 0);
 	assert((SCREEN_WIDTH / jobsize) %2 == 0);
-	assert(layer_index < 100);
-
+	assert(ZOOMING_FACTOR == 0.5);
 
 	std::cout << "Lets start" << std::endl;
 
