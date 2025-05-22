@@ -434,6 +434,12 @@ void sdlMainLoop(SDL_Renderer* renderer) {
 				if (e.key.key == SDLK_P) {
 					renderToFile(position, scale);
 				}
+
+				if (e.key.key == SDLK_R) {
+					hue_offset = std::abs(std::sin(3.1415926 * hue_offset*hue_offset + 171.23333))*360;
+					saturation = std::abs(std::sin(12.9898 * saturation*value + 78.233));
+					value = std::abs(std::sin(12.9898 * value*saturation + 78.233));
+				}
 			}
 		}
 

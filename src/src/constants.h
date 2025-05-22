@@ -9,7 +9,7 @@
 #include "job.h"
 
 // uncomment this to enable debug mode
-#define DEBUG
+//#define DEBUG
 
 // changable configuration values
 constexpr int MAX_ITERATIONS = 200;
@@ -20,9 +20,9 @@ constexpr int jobsize = 256;
 constexpr int SCREEN_WIDTH = 512*2;
 constexpr int SCREEN_HEIGHT = SCREEN_WIDTH;
 
+
 // dont change this, core functionality asserts this!
 constexpr float ZOOMING_FACTOR = 0.5;
-
 using payload = std::array<size_t, jobsize*jobsize>;
 using val_t = std::complex<double>;
 using color_t = uint32_t;
