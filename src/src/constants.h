@@ -8,6 +8,9 @@
 #include <condition_variable>
 #include "job.h"
 
+// uncomment this to enable debug mode
+#define DEBUG
+
 // changable configuration values
 constexpr int MAX_ITERATIONS = 200;
 constexpr int prediction_size = 1;

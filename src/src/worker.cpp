@@ -21,7 +21,9 @@ static uint32_t escapeIteration(const double real, const double imag) {
 
 // Worker thread
 [[noreturn]] void workerThread() {
+    #ifdef DEBUG
     std::cout << "Worker started" << std::endl;
+    #endif
     while (true) {
         Job job{};
         {

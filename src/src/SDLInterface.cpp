@@ -88,9 +88,12 @@ void renderPayload(const size_t x, const size_t y, const payload &p) {
             const size_t idx = i * jobsize + j;
 
             auto color = escape_color(p[idx]);
+
+            #ifdef DEBUG
             if (i == 0 || j == 0) {
-                color = {0,0,0}; // red border
+                color = {255,0,0}; // red border
             }
+            #endif
 
             dst[j * jobsize + i] = color.r << 24 | color.g << 16 | color.b << 8 | 0xFF;
         }

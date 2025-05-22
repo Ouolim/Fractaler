@@ -249,7 +249,6 @@ void renderToFile(const Point &position, double scale) {
 		std::vector<payload> payloads;
 		for (int jobx = 0; jobx < (SCREEN_WIDTH / jobsize); ++jobx) {
 			Job job{position.r + jobx * jobsize, position.i - joby * jobsize, scale};
-			std::cout << "Got job " << job << std::endl;
 			payloads.emplace_back(layers[layer_index]->get_payload(job));
 		}
 		// now loop through each payload and extract appropriate line
@@ -274,7 +273,7 @@ void sdlMainLoop(SDL_Renderer* renderer) {
 
 	bool running = true;
 	while (running) {
-		std::cout << job_queue.size() << "\n";
+		std::cout << "Jobs left in q: " << job_queue.size() << "\n";
 
 		// process data from result_q
 		{
@@ -492,8 +491,6 @@ int main(int argc, char *args[]) {
 	center.i = center.i + (prediction_size * SCREEN_HEIGHT) - jobsize * side_jobs_imag;
 	center.r = center.r - (prediction_size * SCREEN_WIDTH) + jobsize * side_jobs_real;
 	for (size_t i = layer_index + 1; i < layers.size(); ++i) {
-		//std::cout << "Center" << center;
-
 		scale *= ZOOMING_FACTOR;
 		center.i *= 2;
 		center.r *= 2;
@@ -503,7 +500,6 @@ int main(int argc, char *args[]) {
 		layers[i]->scale = scale;
 
 	}
-	//std::cout << layers[layer_index]->frame_pos << " <- looking at, next after zoom ->" << layers[layer_index + 1]->frame_pos;
 
 	rightmost_scale = layers[layers.size()-1]->scale;
 	std::cout << "Done populating with jobs" << std::endl;
