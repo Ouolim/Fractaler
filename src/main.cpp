@@ -1,97 +1,23 @@
-#include <array>
-#include <bitset>
 #include <cassert>
-#include <complex>
-#include <condition_variable>
-#include <cstdint>
 #include <iostream>
-#include <mutex>
 #include <optional>
-#include <queue>
+#include <fstream>
 #include <thread>
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
 
-#include "point.h"
-
-constexpr int SCREEN_WIDTH = 512*2;
-constexpr int SCREEN_HEIGHT = 512*2;
-constexpr int MAX_ITERATIONS = 1000;
-
-// dont change this, core functionality asserts this!
-constexpr float ZOOMING_FACTOR = 0.5;
-constexpr int jobsize = 256;
+#include "src/SDLInterface.h"
+#include "src/constants.h"
+#include "src/worker.h"
+#include "src/job.h"
 
 // How many screens should we predict to each direction
-constexpr int prediction_size = 1;
 constexpr int container_width = (SCREEN_WIDTH / jobsize) * (1 + 2*prediction_size);
 constexpr int container_height = (SCREEN_HEIGHT / jobsize) * (1 + 2*prediction_size);
 
 // how many jobs are there to each direction from center job
 constexpr auto side_jobs_imag = ((SCREEN_HEIGHT * (1 + 2 * prediction_size))/jobsize) / 2;
 constexpr auto side_jobs_real = ((SCREEN_WIDTH *  (1 + 2 * prediction_size))/jobsize) / 2;
-
-SDL_Window *window = nullptr;
-SDL_Renderer *renderer = nullptr;
-
-using val_t = std::complex<double>;
-using payload = std::array<size_t, jobsize*jobsize>;
-
-struct Job {
-	Point topLeft;
-
-	// size of one pixel on complex plane
-	double scale;
-	bool operator==(const Job & other) const noexcept {
-		return this->topLeft == other.topLeft && this->scale == other.scale;
-	}
-};
-
-std::ostream& operator<<(std::ostream& os, const Job& job) {
-	return os << "Job: real:" << job.topLeft.r << " imag:" << job.topLeft.i << ", scale:" << job.scale << std::endl;
-}
-
-bool init() {
-	if (!SDL_Init(SDL_INIT_VIDEO)) {
-		SDL_Log("SDL could not initialize! SDL_Error: %s\n", SDL_GetError());
-		return false;
-	}
-
-	if (!SDL_CreateWindowAndRenderer("Fractaler", SCREEN_WIDTH, SCREEN_HEIGHT, 0, &window, &renderer)) {
-		SDL_Log("Window/renderer could not be created! SDL_Error: %s\n", SDL_GetError());
-		return false;
-	}
-
-	return true;
-}
-
-void close() {
-	SDL_DestroyWindow(window);
-	window = nullptr;
-	SDL_DestroyRenderer(renderer);
-	renderer = nullptr;
-	SDL_Quit();
-}
-
-uint32_t escapeIteration(const double real, const double imag) {
-	using namespace std::complex_literals;
-	uint32_t iterations = 0;
-	val_t z(0,0);
-	val_t c(real,imag);
-
-	while (++iterations < MAX_ITERATIONS) {
-		z = z*z + c;
-	if (std::norm(z) >= 4.0)
-		break;
-	}
-	return iterations;
-}
-
-std::queue<Job> job_queue;
-std::queue<std::pair<Job, payload>> result_queue;
-std::mutex result_mutex;
-std::mutex job_mutex;
-std::condition_variable job_cv;
 
 constexpr Point init_pos = {-512, 512};
 constexpr double init_scale = 0.00125;
@@ -119,18 +45,16 @@ public:
 		valid = std::vector<bool>(container_height * container_width);
 	}
 
-	void emplace_job(Job &job, const payload &payload) {
+	void emplace_job(Job const &job, const payload &payload) {
 		assert(job.scale == scale);
-		auto p = JobToIndex(job);
-		//std::cout << "Emplace to index" << p-> second << " " << p->first << std::endl;
 		// if in-bounds
-		if (p) {
+		if (auto p = JobToIndex(job)) {
 			valid[p-> second * container_height + p->first] = true;
 			frame_buffer[p->second][p->first] = payload;
 		}
 	}
 
-	payload get_payload(Job &job) const {
+	[[nodiscard]] payload get_payload(const Job &job) const {
 		auto p = JobToIndex(job);
 		// job out of bounds should not be accessed
 		assert(p);
@@ -178,7 +102,7 @@ public:
 	std::vector<Job> shift_right(size_t amount=1) {
 		std::vector<Job> r{};
 		for (size_t i =0; i<amount;++i) {
-			auto newJobrR = frame_pos.r + container_width * jobsize;
+			const auto newJobrR = frame_pos.r + container_width * jobsize;
 			frame_pos.r += jobsize;
 			offset_r += 1;
 			if (offset_r >= container_width)
@@ -256,103 +180,112 @@ static std::array<std::unique_ptr<FrameContainer>, 2*prediction_size + 1> layers
 int layer_index = prediction_size;
 double leftmost_scale, rightmost_scale;
 
-// Worker thread
-[[noreturn]] void workerThread() {
-	std::cout << "Worker started" << std::endl;
-	while (true) {
-		Job job{};
-		{
-			std::unique_lock<std::mutex> lock(job_mutex);
-			job_cv.wait(lock, [] {return !job_queue.empty();});
-			job = job_queue.front();
-			job_queue.pop();
-		}
+void writeBMPHeader(std::ofstream& out) {
+	// SOURCE: internet thread, BMP specification
+    const int rowSize = (SCREEN_WIDTH * 3);  // pad to multiple of 4
+    const int pixelDataSize = rowSize * SCREEN_HEIGHT;
+    const int fileSize = 14 + 40 + pixelDataSize;
 
-		payload result{};
+    // --- FILE HEADER (14 bytes) ---
+    out.put('B');
+    out.put('M');
 
-		for (int r = 0; r<jobsize;r++) {
-			for (int i = 0; i<jobsize; i++) {
-				result[r * jobsize + i] = escapeIteration((job.topLeft.r + r) * job.scale, (job.topLeft.i - i) * job.scale);
-			}
-		}
+    // File size (4 bytes)
+    out.write(reinterpret_cast<const char*>(&fileSize), 4);
 
-		{
-			std::lock_guard<std::mutex> lock(result_mutex);
-			result_queue.emplace(job, result);
-		}
-	}
+    // Reserved (4 bytes)
+    uint32_t reserved = 0;
+    out.write(reinterpret_cast<const char*>(&reserved), 4);
+
+    // Pixel data offset (4 bytes) = 14 (file header) + 40 (info header)
+    uint32_t offset = 54;
+    out.write(reinterpret_cast<const char*>(&offset), 4);
+
+    // --- INFO HEADER (40 bytes) ---
+    uint32_t infoHeaderSize = 40;
+    out.write(reinterpret_cast<const char*>(&infoHeaderSize), 4);
+
+    // Image width (4 bytes)
+    out.write(reinterpret_cast<const char*>(&SCREEN_WIDTH), 4);
+
+    // Image height (4 bytes) — positive = bottom-up
+    out.write(reinterpret_cast<const char*>(&SCREEN_HEIGHT), 4);
+
+    // Planes (2 bytes) — must be 1
+    uint16_t planes = 1;
+    out.write(reinterpret_cast<const char*>(&planes), 2);
+
+    // Bits per pixel (2 bytes) — 24 for RGB
+    uint16_t bpp = 24;
+    out.write(reinterpret_cast<const char*>(&bpp), 2);
+
+    // Compression (4 bytes) — 0 = BI_RGB = no compression
+    uint32_t compression = 0;
+    out.write(reinterpret_cast<const char*>(&compression), 4);
+
+    // Image size (4 bytes) — can be 0 for uncompressed BMPs
+    out.write(reinterpret_cast<const char*>(&pixelDataSize), 4);
+
+    // Horizontal resolution (4 bytes) — pixels per meter (2835 ≈ 72 DPI)
+    uint32_t hres = 2835;
+    out.write(reinterpret_cast<const char*>(&hres), 4);
+
+    // Vertical resolution (4 bytes)
+    uint32_t vres = 2835;
+    out.write(reinterpret_cast<const char*>(&vres), 4);
+
+    // Colors in palette (4 bytes) — 0 = default (2^bpp)
+    uint32_t colors = 0;
+    out.write(reinterpret_cast<const char*>(&colors), 4);
+
+    // Important colors (4 bytes) — 0 = all
+    uint32_t important = 0;
+    out.write(reinterpret_cast<const char*>(&important), 4);
 }
 
-void renderPayload(const size_t x, const size_t y, const payload &p, const int offset=0) {
-	static SDL_Texture *texture = SDL_CreateTexture(renderer,
-		SDL_PIXELFORMAT_RGBA8888,
-		SDL_TEXTUREACCESS_STREAMING,
-		jobsize, jobsize);
+struct RGB {
+	uint8_t r, g, b;
+};
 
-	void *pixels;
-	int pitch;
-	if (SDL_LockTexture(texture, NULL, &pixels, &pitch) == false ) {
-		SDL_Log("Failed to lock texture: %s", SDL_GetError());
-		return;
-	}
-
-	auto *dst = static_cast<uint32_t *>(pixels);
-
-	for (int i = 0; i < jobsize; ++i) {
-		for (int j = 0; j < jobsize; ++j) {
-			const size_t idx = i * jobsize + j;
-			uint32_t color;
-
-			if (i == 0 || j == 0) {
-				color = 0xFF0000FF; // red border
-			} else if (p[idx] == MAX_ITERATIONS) {
-				color = 0x000000FF; // black
-			} else {
-				color = 0xFFFFFFFF; // white
-			}
-
-			dst[j * jobsize + i] = color;
-		}
-	}
-
-	SDL_UnlockTexture(texture);
-
-	const SDL_FRect dst_rect = { static_cast<float>(x), static_cast<float>(y),
-								static_cast<float>(jobsize), static_cast<float>(jobsize)};
-
-	SDL_RenderTexture(renderer, texture, NULL, &dst_rect);
+RGB convert(color_t color) {
+	RGB rgb;
+	rgb.r = (color >> 24) & 0xFF;
+	rgb.g = (color >> 16) & 0xFF;
+	rgb.b = (color >> 8) & 0xFF;
+	return rgb;
 }
 
-
-void flush_jobs() {
-	if (job_queue.size() > container_height*(prediction_size*2+1)){
-		std::unique_lock<std::mutex> lock(job_mutex);
-		std::vector<Job> buffer{};
-		buffer.reserve(job_queue.size());
-		while (!job_queue.empty()){
-			auto job = job_queue.front();
-			job_queue.pop();
-			for (auto const &layer:layers)
-				if (job.scale == layer->scale) {
-					if (job.topLeft.r < layer->frame_pos.r || (layer->frame_pos.r + jobsize * (container_width) <= job.topLeft.r) ||
-					(job.topLeft.i > layer->frame_pos.i || layer->frame_pos.i - jobsize * container_height >= job.topLeft.i)) {
-						break;
-					}
-					buffer.emplace_back(job);
+void renderToFile(const Point &position, double scale) {
+	std::ofstream out("output.bmp", std::ios::binary);
+	writeBMPHeader(out);
+	for (int joby = (SCREEN_HEIGHT / jobsize) - 1 ; joby >= 0; --joby) {
+		// get all relevant payloads
+		std::vector<payload> payloads;
+		for (int jobx = 0; jobx < (SCREEN_WIDTH / jobsize); ++jobx) {
+			Job job{position.r + jobx * jobsize, position.i - joby * jobsize, scale};
+			std::cout << "Got job " << job << std::endl;
+			payloads.emplace_back(layers[layer_index]->get_payload(job));
+		}
+		// now loop through each payload and extract appropriate line
+		for (int line = jobsize - 1; line >= 0; --line) {
+			for (auto payl:payloads) {
+				for (int pixel = 0;pixel<jobsize;pixel++) {
+					color_t color = escape_color(payl[pixel * jobsize + line]);
+					RGB rgb = convert(color);
+					out.put(rgb.b);
+					out.put(rgb.g);
+					out.put(rgb.r);
 				}
+			}
 		}
-
-		for (auto job:buffer)
-			job_queue.push(job);
 	}
-
+	out.close();
 }
 
 void sdlMainLoop(SDL_Renderer* renderer) {
 	// initial position
 	Point position = init_pos;
 	double scale = init_scale;
-	int offset = 0;
 
 	bool running = true;
 	while (running) {
@@ -372,7 +305,6 @@ void sdlMainLoop(SDL_Renderer* renderer) {
 					}
 			}
 		}
-
 
 		SDL_Event e;
 		while (SDL_PollEvent(&e)) {
@@ -457,7 +389,7 @@ void sdlMainLoop(SDL_Renderer* renderer) {
 					layers[newFreeIndex]->frame_pos.i = center.i * (2 << prediction_size) + jobsize * side_jobs_imag;
 					layers[newFreeIndex]->frame_pos.r = center.r * (2 << prediction_size) - jobsize * side_jobs_imag;
 					layers[newFreeIndex]->invalidate();
-					std::cout << "New frame buffer at index" << newFreeIndex << "topleft:" << layers[newFreeIndex]->frame_pos << std::endl;
+					//std::cout << "New frame buffer at index" << newFreeIndex << "topleft:" << layers[newFreeIndex]->frame_pos << std::endl;
 					for (auto job:layers[newFreeIndex]->jobs_inside())
 						job_queue.push(job);
 					job_cv.notify_all();
@@ -501,6 +433,9 @@ void sdlMainLoop(SDL_Renderer* renderer) {
 					position.r = layers[layer_index]->frame_pos.r + SCREEN_HEIGHT * prediction_size;
 
 				}
+				if (e.key.key == SDLK_P) {
+					renderToFile(position, scale);
+				}
 			}
 		}
 		// render visible payloads on screen
@@ -510,10 +445,11 @@ void sdlMainLoop(SDL_Renderer* renderer) {
 			// render on screen
 			for (int real = -jobsize; real <= SCREEN_WIDTH; real += jobsize) {
 				for (int imag = -jobsize; imag <= SCREEN_HEIGHT; imag += jobsize) {
+					int offset = 0;
 					auto job = Job{{real + position.r, -imag + position.i}, scale};
 
 					auto p = layers[layer_index]->get_payload(job);
-					renderPayload(real, imag, p, offset);
+					renderPayload(real, imag, p);
 				}
 			}
 		}
@@ -522,7 +458,6 @@ void sdlMainLoop(SDL_Renderer* renderer) {
 		SDL_Delay(16); // ~60 FPS
 	}
 }
-
 
 int main(int argc, char *args[]) {
 	(void) argc;
@@ -551,7 +486,6 @@ int main(int argc, char *args[]) {
 	auto center = init_pos;
 	center.i = center.i + (prediction_size * SCREEN_HEIGHT) - jobsize * side_jobs_imag;
 	center.r = center.r - (prediction_size * SCREEN_WIDTH) + jobsize * side_jobs_real;
-	std::cout << "Center" << center;
 	auto scale = init_scale;
 
 	for (int i = layer_index; i>=0; i--) {
@@ -570,7 +504,7 @@ int main(int argc, char *args[]) {
 	center.i = center.i + (prediction_size * SCREEN_HEIGHT) - jobsize * side_jobs_imag;
 	center.r = center.r - (prediction_size * SCREEN_WIDTH) + jobsize * side_jobs_real;
 	for (size_t i = layer_index + 1; i < layers.size(); ++i) {
-		std::cout << "Center" << center;
+		//std::cout << "Center" << center;
 
 		scale *= ZOOMING_FACTOR;
 		center.i *= 2;
@@ -581,7 +515,7 @@ int main(int argc, char *args[]) {
 		layers[i]->scale = scale;
 
 	}
-	std::cout << layers[layer_index]->frame_pos << " <- looking at, next after zoom ->" << layers[layer_index + 1]->frame_pos;
+	//std::cout << layers[layer_index]->frame_pos << " <- looking at, next after zoom ->" << layers[layer_index + 1]->frame_pos;
 
 	rightmost_scale = layers[layers.size()-1]->scale;
 	std::cout << "Done populating with jobs" << std::endl;
