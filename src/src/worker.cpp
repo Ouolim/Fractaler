@@ -4,6 +4,7 @@
 #include "constants.h"
 #include <complex>
 
+// this could be swapped for any fractal
 static uint32_t escapeIteration(const double real, const double imag) {
     using namespace std::complex_literals;
     uint32_t iterations = 0;
@@ -24,6 +25,7 @@ static uint32_t escapeIteration(const double real, const double imag) {
     #ifdef DEBUG
     std::cout << "Worker started" << std::endl;
     #endif
+
     while (true) {
         Job job{};
         {

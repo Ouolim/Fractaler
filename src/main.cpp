@@ -170,7 +170,6 @@ private:
 		auto imag = (frame_pos.i - job.topLeft.i) / jobsize + offset_i;
 
 		return std::make_pair(fix_real(real), fix_imag(imag));
-
 	}
 };
 
@@ -291,11 +290,13 @@ void sdlMainLoop(SDL_Renderer* renderer) {
 		}
 
 		SDL_Event e;
+		// handle events
 		while (SDL_PollEvent(&e)) {
 			if (e.type == SDL_EVENT_QUIT)
 				running = false;
 
 			if (e.type == SDL_EVENT_KEY_DOWN) {
+				// shift left
 				if (e.key.key == SDLK_A) {
 					std::lock_guard<std::mutex> lock(job_mutex);
 
@@ -311,6 +312,8 @@ void sdlMainLoop(SDL_Renderer* renderer) {
 					job_cv.notify_all();
 					position.r -= jobsize;
 				}
+
+				// shift right
 				if (e.key.key == SDLK_D) {
 					std::lock_guard<std::mutex> lock(job_mutex);
 					auto times = 1;
@@ -323,6 +326,7 @@ void sdlMainLoop(SDL_Renderer* renderer) {
 					position.r += jobsize;
 				}
 
+				//shift up
 				if (e.key.key == SDLK_W) {
 					std::lock_guard<std::mutex> lock(job_mutex);
 
@@ -336,6 +340,7 @@ void sdlMainLoop(SDL_Renderer* renderer) {
 					position.i += jobsize;
 				}
 
+				// shift down
 				if (e.key.key == SDLK_S) {
 					std::lock_guard<std::mutex> lock(job_mutex);
 
@@ -353,8 +358,8 @@ void sdlMainLoop(SDL_Renderer* renderer) {
 				if (e.key.key == SDLK_J) {
 					scale = scale * ZOOMING_FACTOR;
 
+					// new frame_container has freed and should be now the lowest
 					auto newFreeIndex = layer_index - prediction_size;
-
 					if (layer_index < prediction_size)
 						newFreeIndex = (layer_index + layers.size()) - prediction_size;
 
@@ -363,11 +368,14 @@ void sdlMainLoop(SDL_Renderer* renderer) {
 						layer_index = 0;
 
 					rightmost_scale = rightmost_scale * ZOOMING_FACTOR;
+
+					// we cant just divide leftmost_scale, because floats are not precise enough
 					if (newFreeIndex == layers.size() - 1)
 						leftmost_scale = layers[0]->scale;
 					else
 						leftmost_scale = layers[newFreeIndex + 1]->scale;
 
+					// fix its position
 					auto center = position;
 					center.i = center.i + (prediction_size * SCREEN_HEIGHT) - jobsize * side_jobs_imag;
 					center.r = center.r - (prediction_size * SCREEN_WIDTH) + jobsize * side_jobs_real;
@@ -376,7 +384,7 @@ void sdlMainLoop(SDL_Renderer* renderer) {
 					layers[newFreeIndex]->frame_pos.r = center.r * (2 << prediction_size) - jobsize * side_jobs_imag;
 					layers[newFreeIndex]->invalidate();
 
-					//std::cout << "New frame buffer at index" << newFreeIndex << "topleft:" << layers[newFreeIndex]->frame_pos << std::endl;
+					// ship new jobs from it
 					for (auto job:layers[newFreeIndex]->jobs_inside())
 						job_queue.push(job);
 					job_cv.notify_all();
@@ -421,11 +429,14 @@ void sdlMainLoop(SDL_Renderer* renderer) {
 					position.r = layers[layer_index]->frame_pos.r + SCREEN_HEIGHT * prediction_size;
 
 				}
+
+				// print picture
 				if (e.key.key == SDLK_P) {
 					renderToFile(position, scale);
 				}
 			}
 		}
+
 		// render visible payloads on screen
 		{
 			 std::lock_guard<std::mutex> lock(result_mutex);
@@ -442,7 +453,7 @@ void sdlMainLoop(SDL_Renderer* renderer) {
 		}
 
 		SDL_RenderPresent(renderer);
-		SDL_Delay(16); // ~60 FPS
+		SDL_Delay(16); // hopefully ~60 FPS
 	}
 }
 
@@ -455,21 +466,24 @@ int main(int argc, char *args[]) {
 		close();
 		return 1;
 	}
-
-	// populate the q with starting jobs
-	assert(SCREEN_WIDTH%jobsize == 0);
+	// widht and height must be multiples of jobsize
+	assert(SCREEN_WIDTH % jobsize == 0);
 	assert(SCREEN_HEIGHT % jobsize == 0);
+
+	// center of the screen must be on the boudary of jobs
 	assert((SCREEN_HEIGHT / jobsize) %2 == 0);
 	assert((SCREEN_WIDTH / jobsize) %2 == 0);
+
+	// core functionality
 	assert(ZOOMING_FACTOR == 0.5);
 
+	// populate the q with starting jobs
 	std::cout << "Lets start" << std::endl;
-
 	for (auto & layer : layers) {
 		layer = std::make_unique<FrameContainer>(FrameContainer());
 	}
-	std::cout << "Allocated" << std::endl;
 
+	// create centers of frame_buffers zoomed out
 	auto center = init_pos;
 	center.i = center.i + (prediction_size * SCREEN_HEIGHT) - jobsize * side_jobs_imag;
 	center.r = center.r - (prediction_size * SCREEN_WIDTH) + jobsize * side_jobs_real;
@@ -484,8 +498,9 @@ int main(int argc, char *args[]) {
 		center.i /= 2;
 		center.r /= 2;
 	}
-
 	leftmost_scale = layers[0]->scale;
+
+	// create centers of frame_buffers zoomed in
 	scale = init_scale;
 	center = init_pos;
 	center.i = center.i + (prediction_size * SCREEN_HEIGHT) - jobsize * side_jobs_imag;
@@ -500,10 +515,9 @@ int main(int argc, char *args[]) {
 		layers[i]->scale = scale;
 
 	}
-
 	rightmost_scale = layers[layers.size()-1]->scale;
-	std::cout << "Done populating with jobs" << std::endl;
 
+	// create jobs from frame buffers
 	for (auto const &layer:layers)
 		for (auto job:layer->jobs_inside())
 			job_queue.push(job);
