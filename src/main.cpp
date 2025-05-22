@@ -21,7 +21,6 @@ constexpr auto side_jobs_real = ((SCREEN_WIDTH *  (1 + 2 * prediction_size))/job
 constexpr Point init_pos = {-512, 512};
 constexpr double init_scale = 0.00125;
 
-
 class FrameContainer {
 public:
 	std::vector<std::vector<payload>> frame_buffer;
@@ -176,7 +175,7 @@ private:
 };
 
 static std::array<std::unique_ptr<FrameContainer>, 2*prediction_size + 1> layers;
-int layer_index = prediction_size;
+size_t layer_index = prediction_size;
 double leftmost_scale, rightmost_scale;
 
 void writeBMPHeader(std::ofstream& out) {
@@ -242,18 +241,6 @@ void writeBMPHeader(std::ofstream& out) {
     out.write(reinterpret_cast<const char*>(&important), 4);
 }
 
-struct RGB {
-	uint8_t r, g, b;
-};
-
-RGB convert(color_t color) {
-	RGB rgb;
-	rgb.r = (color >> 24) & 0xFF;
-	rgb.g = (color >> 16) & 0xFF;
-	rgb.b = (color >> 8) & 0xFF;
-	return rgb;
-}
-
 void renderToFile(const Point &position, double scale) {
 	std::ofstream out("output.bmp", std::ios::binary);
 	writeBMPHeader(out);
@@ -269,11 +256,10 @@ void renderToFile(const Point &position, double scale) {
 		for (int line = jobsize - 1; line >= 0; --line) {
 			for (auto payl:payloads) {
 				for (int pixel = 0;pixel<jobsize;pixel++) {
-					color_t color = escape_color(payl[pixel * jobsize + line]);
-					RGB rgb = convert(color);
-					out.put(rgb.b);
-					out.put(rgb.g);
-					out.put(rgb.r);
+					RGB color = escape_color(payl[pixel * jobsize + line]);
+					out.put(color.b);
+					out.put(color.g);
+					out.put(color.r);
 				}
 			}
 		}
@@ -367,9 +353,11 @@ void sdlMainLoop(SDL_Renderer* renderer) {
 				// zoom in
 				if (e.key.key == SDLK_J) {
 					scale = scale * ZOOMING_FACTOR;
+
 					auto newFreeIndex = layer_index - prediction_size;
-					if (newFreeIndex < 0)
-						newFreeIndex += layers.size();
+
+					if (layer_index < prediction_size)
+						newFreeIndex = (layer_index + layers.size()) - prediction_size;
 
 					layer_index += 1;
 					if (layer_index >= layers.size())
@@ -388,6 +376,7 @@ void sdlMainLoop(SDL_Renderer* renderer) {
 					layers[newFreeIndex]->frame_pos.i = center.i * (2 << prediction_size) + jobsize * side_jobs_imag;
 					layers[newFreeIndex]->frame_pos.r = center.r * (2 << prediction_size) - jobsize * side_jobs_imag;
 					layers[newFreeIndex]->invalidate();
+
 					//std::cout << "New frame buffer at index" << newFreeIndex << "topleft:" << layers[newFreeIndex]->frame_pos << std::endl;
 					for (auto job:layers[newFreeIndex]->jobs_inside())
 						job_queue.push(job);
@@ -407,9 +396,10 @@ void sdlMainLoop(SDL_Renderer* renderer) {
 					if (newFreeIndex >= layers.size())
 						newFreeIndex -= layers.size();
 
+					if (layer_index == 0)
+						layer_index = layers.size();
 					layer_index -= 1;
-					if (layer_index < 0)
-						layer_index = layers.size() - 1;
+
 					leftmost_scale = leftmost_scale / ZOOMING_FACTOR;
 
 
@@ -444,7 +434,6 @@ void sdlMainLoop(SDL_Renderer* renderer) {
 			// render on screen
 			for (int real = -jobsize; real <= SCREEN_WIDTH; real += jobsize) {
 				for (int imag = -jobsize; imag <= SCREEN_HEIGHT; imag += jobsize) {
-					int offset = 0;
 					auto job = Job{{real + position.r, -imag + position.i}, scale};
 
 					auto p = layers[layer_index]->get_payload(job);

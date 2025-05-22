@@ -3,6 +3,14 @@
 #include "SDLInterface.h"
 #include "constants.h"
 
+RGB convert(color_t color) {
+    RGB rgb;
+    rgb.r = (color >> 24) & 0xFF;
+    rgb.g = (color >> 16) & 0xFF;
+    rgb.b = (color >> 8) & 0xFF;
+    return rgb;
+}
+
 bool init() {
     if (!SDL_Init(SDL_INIT_VIDEO)) {
         SDL_Log("SDL could not initialize! SDL_Error: %s\n", SDL_GetError());
@@ -25,9 +33,9 @@ void close() {
     SDL_Quit();
 }
 
-color_t escape_color(const uint32_t iter){
+RGB escape_color(const uint32_t iter){
     if (iter == MAX_ITERATIONS) {
-        return 0x000000FF; // black
+        return {0,0,0}; // black
     }
 
     const auto t = (float)iter / (float)MAX_ITERATIONS;
@@ -57,7 +65,7 @@ color_t escape_color(const uint32_t iter){
     auto g = static_cast<uint8_t>((g1 + m) * 255.0f);
     auto b = static_cast<uint8_t>((b1 + m) * 255.0f);
 
-    return  (r << 16) | (g << 8) | b | 0x000000FF;
+    return convert((r << 16) | (g << 8) | b);
 }
 
 void renderPayload(const size_t x, const size_t y, const payload &p) {
@@ -79,12 +87,12 @@ void renderPayload(const size_t x, const size_t y, const payload &p) {
         for (int j = 0; j < jobsize; ++j) {
             const size_t idx = i * jobsize + j;
 
-            color_t color = escape_color(p[idx]);
+            auto color = escape_color(p[idx]);
             if (i == 0 || j == 0) {
-                color = 0xFF0000FF; // red border
+                color = {0,0,0}; // red border
             }
 
-            dst[j * jobsize + i] = color;
+            dst[j * jobsize + i] = color.r << 24 | color.g << 16 | color.b << 8 | 0xFF;
         }
     }
 
