@@ -3,6 +3,11 @@
 Tento software zobrazuje Mandelbrotovu množinu, umožňuje uživateli se po ní pohybovat a přibližovat/oddalovat. 
 Zároveň si udržuje přepočítané okolí zobrazované části fraktálu + několik kopií různého přiblížení a v mezičase si
 tyto části předpočítává, aby uživatel nemusel při pohybu čekat
+## Konfigurace
+Pro konfiguraci je možné upravit konstanty v *src/constants.h*. Je možné změnit šířku a výšku okna (musí být stejné),
+maximální počet iterací nebo velikost pracovní jednotky. Také je možné změnit množství dat, které si aplikace předpočítává.
+Pozor, pro *prediction_size > 1* je to velmi pomalé
+
 
 ## Mandelbrotova množina
 Mandelbrotova množina je množina komplexních čísel, jejichž rekurentní posloupnost ```z_n = z_n-1**2 + c```, kde c je

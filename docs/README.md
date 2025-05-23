@@ -12,8 +12,7 @@ git clone --recurse-submodules
 Kompilace a spuštění přes CMake-aware IDE nebo v terminálu
 ```
 cd project/
-mkdir build
-cmake ..
+cmake .. .
 cmake --build .
 ./Fractaler
 ```
