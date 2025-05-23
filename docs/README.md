@@ -9,7 +9,7 @@ Repozitář je nutné naklonovat se submoduly
 git clone --recurse-submodules
 ```
 
-Kompilace přes CMake-aware IDE nebo v terminálu
+Kompilace a spuštění přes CMake-aware IDE nebo v terminálu
 ```
 cd project/
 mkdir build
@@ -22,7 +22,8 @@ cmake --build .
 - cmake
 
 ## Ovládání
-Při spuštění programu se objeví Mandelbrotova množina ve výchozí poloze. 
+Při spuštění programu se objeví Mandelbrotova množina ve výchozí poloze.
+![Takto bude aplikace vypadat po spuštění](example_run.bmp)
 
 Pohyb:
 - W, S - posun fraktálu nahoru/dolů

@@ -39,10 +39,19 @@ public:
 			frame_buffer.emplace_back(container_width);
 	}
 
+
+	/**
+	 * Invalidates all jobs in a layer
+	 */
 	void invalidate() {
 		valid = std::vector<bool>(container_height * container_width);
 	}
 
+	/**
+	 * Places coputed payload into the structure
+	 * @param job coordinates of the payload
+	 * @param payload computed pixels
+	 */
 	void emplace_job(Job const &job, const payload &payload) {
 		assert(job.scale == scale);
 		// if in-bounds
@@ -52,6 +61,11 @@ public:
 		}
 	}
 
+	/**
+	 * Returns appropriate payload from shifted coordinates
+	 * @param job coordinates of the payload
+	 * @return payload saved pixels
+	 */
 	[[nodiscard]] payload get_payload(const Job &job) const {
 		auto p = JobToIndex(job);
 		// job out of bounds should not be accessed
@@ -62,7 +76,12 @@ public:
 		return {0};
 	}
 
-	// looping list
+	/**
+	* Implements looping list in real direction, fixes real index
+	* @param real real index
+	* @return fixed index
+	*/
+
 	static size_t fix_real(long int real) {
 		assert(2*container_width > real);
 		assert(-2*container_width < real);
@@ -74,6 +93,11 @@ public:
 		return real;
 	}
 
+	/**
+	* Implements looping list in imaginary direction, fixes imaginary index
+	* @param imag imaginary index
+	* @return fixed index
+	*/
 	static long int fix_imag(long int imag) {
 		assert(2*container_height > imag);
 		assert(-container_height < imag);
@@ -85,6 +109,10 @@ public:
 		return imag;
 	}
 
+	/**
+	* Generates job inside this layer
+	* @return jobs to be computed
+	*/
 	[[nodiscard]] std::vector<Job> jobs_inside() const {
 		std::vector<Job> r{};
 		r.reserve(container_height * container_width);
@@ -96,7 +124,11 @@ public:
 		return r;
 	}
 
-	// shift view window, creating new jobs in the new column (or row) in that direction
+	/**
+	* Shifts whole layer 1 job to the right, generated newly uncovered jobs
+	* @param amount how many times should be shifted
+	* @return jobs to be computed
+	*/
 	std::vector<Job> shift_right(size_t amount=1) {
 		std::vector<Job> r{};
 		for (size_t i =0; i<amount;++i) {
@@ -112,6 +144,11 @@ public:
 		return r;
 	}
 
+	/**
+	* Shifts whole layer 1 job to the left, generated newly uncovered jobs
+	* @param amount how many times should be shifted
+	* @return jobs to be computed
+	*/
 	std::vector<Job> shift_left(size_t amount=1) {
 		std::vector<Job> r{};
 		for (size_t i =0; i<amount;++i) {
@@ -127,6 +164,11 @@ public:
 		return r;
 	}
 
+	/**
+	* Shifts whole layer 1 job up, generated newly uncovered jobs
+	* @param amount how many times should be shifted
+	* @return jobs to be computed
+	*/
 	std::vector<Job> shift_up(size_t amount=1) {
 		std::vector<Job> r{};
 		for (size_t i =0; i<amount;++i) {
@@ -142,6 +184,11 @@ public:
 		return r;
 	}
 
+	/**
+	* Shifts whole layer 1 job down, generated newly uncovered jobs
+	* @param amount how many times should be shifted
+	* @return jobs to be computed
+	*/
 	std::vector<Job> shift_down(size_t amount=1) {
 		std::vector<Job> r{};
 		for (size_t i =0; i<amount;++i) {
@@ -158,6 +205,11 @@ public:
 	}
 
 private:
+	/**
+	 * Converts a Job's top-left coordinate to an index in the job container grid.
+	 * @param job The Job whose top-left position is to be mapped.
+	 * @return pair of numbers to index withm std::nullopt when out of bounds
+	 */
 	[[nodiscard]] std::optional<std::pair<size_t, size_t>> JobToIndex(const Job &job) const {
 		// out of saved bounds
 		if (job.topLeft.r < frame_pos.r || (frame_pos.r + jobsize * (container_width) <= job.topLeft.r))
@@ -177,7 +229,12 @@ static std::array<std::unique_ptr<FrameContainer>, 2*prediction_size + 1> layers
 size_t layer_index = prediction_size;
 double leftmost_scale, rightmost_scale;
 
-void writeBMPHeader(std::ofstream& out) {
+/**
+ * Helper function for generating header to BMP file
+ * @param out reference to output
+ */
+
+static void writeBMPHeader(std::ofstream& out) {
 	// SOURCE: internet thread, BMP specification
     const int rowSize = (SCREEN_WIDTH * 3);  // pad to multiple of 4
     const int pixelDataSize = rowSize * SCREEN_HEIGHT;
@@ -240,8 +297,13 @@ void writeBMPHeader(std::ofstream& out) {
     out.write(reinterpret_cast<const char*>(&important), 4);
 }
 
+/**
+ * Writes currently visible screen to file named output.bmp
+ * @param position Top left corner of current view
+ * @param scale current scale
+ */
 void renderToFile(const Point &position, double scale) {
-	std::ofstream out("output.bmp", std::ios::binary);
+	std::ofstream out("example_run.bmp", std::ios::binary);
 	writeBMPHeader(out);
 	for (int joby = (SCREEN_HEIGHT / jobsize) - 1 ; joby >= 0; --joby) {
 		// get all relevant payloads
@@ -264,8 +326,15 @@ void renderToFile(const Point &position, double scale) {
 	}
 	out.close();
 }
-
-void sdlMainLoop(SDL_Renderer* renderer) {
+/**
+ * Main loop of the running application
+ *
+ * In each run:
+ *  - inserts computed jobs into FrameContainer accordingly
+ *  - handles user input
+ *  - draws fractal on screen
+ */
+void sdlMainLoop() {
 	// initial position
 	Point position = init_pos;
 	double scale = init_scale;
@@ -537,7 +606,7 @@ int main(int argc, char *args[]) {
 		workers.emplace_back(workerThread);
 
 	job_cv.notify_all();
-	sdlMainLoop(renderer);
+	sdlMainLoop();
 	close();
 	return 0;
 }
