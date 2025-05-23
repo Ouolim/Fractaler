@@ -303,7 +303,7 @@ static void writeBMPHeader(std::ofstream& out) {
  * @param scale current scale
  */
 void renderToFile(const Point &position, double scale) {
-	std::ofstream out("example_run.bmp", std::ios::binary);
+	std::ofstream out("output.bmp", std::ios::binary);
 	writeBMPHeader(out);
 	for (int joby = (SCREEN_HEIGHT / jobsize) - 1 ; joby >= 0; --joby) {
 		// get all relevant payloads
