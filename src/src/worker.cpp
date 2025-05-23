@@ -4,7 +4,14 @@
 #include "constants.h"
 #include <complex>
 
-// this could be swapped for any fractal
+
+/**
+ * Calculater the escape iteration of sequence of Mandelbrot set fractal. Could be
+   swapped for any other fractal.
+ * @param real real part of imaginary number
+ * @param imag imaginary part of imaginary number
+ * @return The escape iteration
+ */
 static uint32_t escapeIteration(const double real, const double imag) {
     using namespace std::complex_literals;
     uint32_t iterations = 0;
@@ -20,7 +27,10 @@ static uint32_t escapeIteration(const double real, const double imag) {
 }
 
 
-// Worker thread
+/**
+ * Worker thread that gets jobs, computes them and writes them back.
+ * @return Never returns
+ */
 [[noreturn]] void workerThread() {
     #ifdef DEBUG
     std::cout << "Worker started" << std::endl;

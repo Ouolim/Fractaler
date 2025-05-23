@@ -1,13 +1,15 @@
-## Project Specification and Documentation
-[specification](specification.md).
+- [specifikace](specification.md).
+- [programátorská dokumentace](programmer_docs.md)
 
-# How to install
-Clone with
+# Uživatelská dokumentace
+## Instalace
+Repozitář je nutné naklonovat se submoduly
+
 ```
 git clone --recurse-submodules
 ```
 
-Now use a cmake-aware IDE or build in terminal with 
+Kompilace přes CMake-aware IDE nebo v terminálu
 ```
 cd project/
 mkdir build
@@ -15,3 +17,19 @@ cmake ..
 cmake --build .
 ./Fractaler
 ```
+## Závislosti
+- knihovna SDL3, která je přibalena jako submodul a při kompilaci by se měla zalinkovat
+- cmake
+
+## Ovládání
+Při spuštění programu se objeví Mandelbrotova množina ve výchozí poloze. 
+
+Pohyb:
+- W, S - posun fraktálu nahoru/dolů
+- A, D - posun fraktálu doleva/doprava
+- J - přiblížení do fraktálu
+- K - oddálení fraktálu
+
+Ostatní:
+- P - uložení aktuálně zobrazeného fraktálu do souboru output.bmp do místa, odkud byl program spuštěn.Uložený soubor bude přepsán při každém dalším uložení. 
+- R – náhodně změní barevné schéma (lze opakovaně).

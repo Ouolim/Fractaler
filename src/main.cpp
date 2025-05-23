@@ -254,10 +254,10 @@ void renderToFile(const Point &position, double scale) {
 		for (int line = jobsize - 1; line >= 0; --line) {
 			for (auto payl:payloads) {
 				for (int pixel = 0;pixel<jobsize;pixel++) {
-					RGB color = escape_color(payl[pixel * jobsize + line]);
-					out.put(color.b);
-					out.put(color.g);
-					out.put(color.r);
+					auto [r, g, b] = escape_color(payl[pixel * jobsize + line]);
+					out.put(b);
+					out.put(g);
+					out.put(r);
 				}
 			}
 		}

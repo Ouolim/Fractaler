@@ -8,7 +8,7 @@ struct Point {
     long int r;
     long int i;
     bool operator==(const Point & other) const noexcept {
-        return (this->r == other.r)  && (this->i  == other.i);
+        return (this->r == other.r)  && (this->i == other.i);
     }
 };
 std::ostream& operator<<(std::ostream& os, Point& point);

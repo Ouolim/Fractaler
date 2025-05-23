@@ -3,6 +3,12 @@
 #include "SDLInterface.h"
 #include "constants.h"
 
+
+/**
+ * Converts color in RRGGBBAA format to triplet of those numbers
+ * @param color to be converted
+ * @return converted color
+ */
 RGB convert(color_t color) {
     RGB rgb;
     rgb.r = (color >> 24) & 0xFF;
@@ -11,6 +17,9 @@ RGB convert(color_t color) {
     return rgb;
 }
 
+/**
+ * Initializes renderer and window for SDL to draw to
+ */
 bool init() {
     if (!SDL_Init(SDL_INIT_VIDEO)) {
         SDL_Log("SDL could not initialize! SDL_Error: %s\n", SDL_GetError());
@@ -25,6 +34,9 @@ bool init() {
     return true;
 }
 
+/**
+ * Destroys renderer and window
+ */
 void close() {
     SDL_DestroyWindow(window);
     window = nullptr;
@@ -33,7 +45,12 @@ void close() {
     SDL_Quit();
 }
 
-// this could be swapped for other function
+/**
+* Converts escape iteration number to color, operates on
+    hue, saturation and value which can be changed to get different colors
+ * @param iter escape iteration of given pixel
+ * @return converted color
+ */
 RGB escape_color(const uint32_t iter){
     if (iter == MAX_ITERATIONS) {
         return {0,0,0}; // black
@@ -69,6 +86,13 @@ RGB escape_color(const uint32_t iter){
     return convert((r << 16) | (g << 8) | b);
 }
 
+
+/**
+ * Renders given payload to screen. Uses SDL textures to write only once.
+ * @param x x coordinate of top left corner of payload
+ * @param y y coordinate of top left corner of payload
+ * @param payload array of escape iterations of pixels
+ */
 void renderPayload(const size_t x, const size_t y, const payload &p) {
     static SDL_Texture *texture = SDL_CreateTexture(renderer,
         SDL_PIXELFORMAT_RGBA8888,
