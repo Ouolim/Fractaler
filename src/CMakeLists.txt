@@ -16,6 +16,7 @@ add_executable(Fractaler main.cpp
         src/job.cpp
         src/SDLInterface.cpp
         src/frameContainer.cpp
+        src/imageSerializer.cpp
         src/layers.cpp
         src/coloring.cpp
 )

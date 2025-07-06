@@ -3,26 +3,26 @@
 
 #include "constants.h"
 struct RGB {
-    uint8_t r, g, b;
+  uint8_t r, g, b;
 };
 
 class ColoringInfo {
 public:
-    ColoringInfo();
+  ColoringInfo();
 
-    void randomize();
-    /**
-        * Converts escape iteration number to color, operates on
-        hue, saturation and value which can be changed to get different colors
-        * @param iter escape iteration of given pixel
-        * @return converted color
-    */
-    RGB escape_color(uint32_t iter, uint32_t max_iterations) const;
+  void randomize();
+  /**
+      * Converts escape iteration number to color, operates on
+      hue, saturation and value which can be changed to get different colors
+      * @param iter escape iteration of given pixel
+      * @return converted color
+  */
+  RGB escape_color(uint32_t iter, uint32_t max_iterations) const;
 
 private:
-    double hue_offset_;
-    double saturation_;
-    double value_;
+  double hue_offset_;
+  double saturation_;
+  double value_;
 };
 
 /**
@@ -32,4 +32,4 @@ private:
  */
 RGB convert(color_t color);
 
-#endif //COLORING_H
+#endif // COLORING_H

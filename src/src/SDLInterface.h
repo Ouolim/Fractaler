@@ -9,6 +9,7 @@ inline SDL_Renderer *renderer = nullptr;
 
 bool init();
 void close();
-void renderPayload(size_t x, size_t y, const payload &p, const ColoringInfo& coloring_context);
+void renderPayload(size_t x, size_t y, const payload &p,
+                   const ColoringInfo &coloring_context);
 
-#endif //SDLINTERFACE_H
+#endif // SDLINTERFACE_H

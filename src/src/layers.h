@@ -9,35 +9,34 @@
 
 class Layers {
 public:
-	explicit Layers(WorkerContext & context);
+  explicit Layers(WorkerContext &context);
 
-	Layers(const Layers &) = delete;
-	Layers(Layers&&) = delete;
+  Layers(const Layers &) = delete;
+  Layers(Layers &&) = delete;
 
-	Layers& operator=(const Layers&) = delete;
-	Layers& operator=(Layers&&) = delete;
+  Layers &operator=(const Layers &) = delete;
+  Layers &operator=(Layers &&) = delete;
 
-    inline std::array<std::unique_ptr<FrameContainer>, layer_n>& get_layers() {
-		return layers;
-	}
+  std::array<std::unique_ptr<FrameContainer>, layer_n> &get_layers() {
+    return layers;
+  }
 
-	inline FrameContainer* get_layer() {
-		return layers[layer_index].get();
-	}
+  FrameContainer *get_layer() const { return layers[layer_index].get(); }
 
-	void shift_left();
-	void shift_right();
-	void shift_up();
-	void shift_down();
-	void zoom_in(Point& position);
-	void zoom_out(Point& position);
+  void shift_left();
+  void shift_right();
+  void shift_up();
+  void shift_down();
+  void zoom_in(Point &position);
+  void zoom_out(Point &position);
+  payload get_payload_on_layer(Job &job) const;
 
 private:
-	std::array<std::unique_ptr<FrameContainer>, layer_n> layers;
-	size_t layer_index = prediction_size;
-	double leftmost_scale = 0, rightmost_scale = 0;
+  std::array<std::unique_ptr<FrameContainer>, layer_n> layers;
+  size_t layer_index = prediction_size;
+  double leftmost_scale = 0, rightmost_scale = 0;
 
-	WorkerContext & context;
+  WorkerContext &context;
 };
 
-#endif //LAYERS_H
+#endif // LAYERS_H
