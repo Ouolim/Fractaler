@@ -35,7 +35,7 @@ void sdlMainLoop(WorkerContext& context, Layers& layers) {
 				auto & [job, payload] = context.result_queue.front();
 
 				for (auto const &layer:layers.get_layers())
-					if (layer->scale == job.getScale()) {
+					if (layer->getScale() == job.getScale()) {
 						layer->emplace_job(job, payload);
 						break;
 					}

@@ -36,20 +36,19 @@ static long int fix_imag(long int imag) {
 }
 
 
-void FrameContainer::invalidate(){
-    std::fill(valid.begin(), valid.end(), false);
-}
-
 FrameContainer::FrameContainer(double scale): offset_r(0), offset_i(0),
 	  scale(scale), valid(container_height * container_width, false),
 	  frame_buffer(container_height, std::vector<payload>(container_width))
-		{
-			frame_pos = {
-				-static_cast<long int>(prediction_size * SCREEN_WIDTH) + init_pos.getR(),
-				init_pos.getI() + prediction_size * SCREEN_HEIGHT
-		};
+{
+	frame_pos = {
+		-static_cast<long int>(prediction_size * SCREEN_WIDTH) + init_pos.getR(),
+		init_pos.getI() + prediction_size * SCREEN_HEIGHT
+};
 }
 
+void FrameContainer::invalidate(){
+    std::fill(valid.begin(), valid.end(), false);
+}
 
 void FrameContainer::emplace_job(Job const &job, const payload &payload) {
 	assert(job.getScale() == scale);

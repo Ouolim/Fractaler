@@ -25,13 +25,13 @@ Layers::Layers(WorkerContext & context_)
 	for (int i = layer_index; i>=0; i--) {
 		layers[i]->frame_pos.setI(center.getI() + jobsize * side_jobs_imag);
 		layers[i]->frame_pos.setR(center.getR() - jobsize * side_jobs_real);
-		layers[i]->scale = scale;
+		layers[i]->setScale(scale);
 
 		scale /= ZOOMING_FACTOR;
 		center.setI(center.getI() / 2);
 		center.setR(center.getR() / 2);
 	}
-	leftmost_scale = layers[0]->scale;
+	leftmost_scale = layers[0]->getScale();
 
 	// create centers of frame_buffers zoomed in
 	scale = init_scale;
@@ -45,10 +45,10 @@ Layers::Layers(WorkerContext & context_)
 
 		layers[i]->frame_pos.setI( center.getI() + jobsize * side_jobs_imag);
 		layers[i]->frame_pos.setR(center.getR() - jobsize * side_jobs_real);
-		layers[i]->scale = scale;
+		layers[i]->setScale(scale);
 	}
 
-	rightmost_scale = layers[layer_n-1]->scale;
+	rightmost_scale = layers[layer_n-1]->getScale();
 
     std::lock_guard lock (context.job_mutex);
 	for (auto const &layer:layers)
@@ -115,15 +115,15 @@ void Layers::zoom_in(Point& position) {
 
 	// we cant just divide leftmost_scale, because floats are not precise enough
 	if (newFreeIndex == layers.size() - 1)
-		leftmost_scale = layers[0]->scale;
+		leftmost_scale = layers[0]->getScale();
 	else
-		leftmost_scale = layers[newFreeIndex + 1]->scale;
+		leftmost_scale = layers[newFreeIndex + 1]->getScale();
 
 	// fix its position
 	auto center = position;
 	center.setI(center.getI() + (prediction_size * SCREEN_HEIGHT) - jobsize * side_jobs_imag);
 	center.setR(center.getR() - (prediction_size * SCREEN_WIDTH) + jobsize * side_jobs_real);
-	layers[newFreeIndex]->scale = rightmost_scale;
+	layers[newFreeIndex]->setScale(rightmost_scale);
 	layers[newFreeIndex]->frame_pos.setI(center.getI() * (2 << prediction_size) + jobsize * side_jobs_imag);
 	layers[newFreeIndex]->frame_pos.setR(center.getR() * (2 << prediction_size) - jobsize * side_jobs_imag);
 	layers[newFreeIndex]->invalidate();
@@ -151,13 +151,13 @@ void Layers::zoom_out(Point& position) {
 
 
 	if (newFreeIndex == 0)
-		rightmost_scale = layers.back()->scale;
+		rightmost_scale = layers.back()->getScale();
 	else
-		rightmost_scale = layers[newFreeIndex - 1]->scale;
+		rightmost_scale = layers[newFreeIndex - 1]->getScale();
 	auto center = position;
 	center.setI(center.getI() + (prediction_size * SCREEN_HEIGHT) - jobsize * side_jobs_imag);
 	center.setR(center.getR() - (prediction_size * SCREEN_WIDTH) + jobsize * side_jobs_real);
-	layers[newFreeIndex]->scale = leftmost_scale;
+	layers[newFreeIndex]->setScale(leftmost_scale);
 	layers[newFreeIndex]->frame_pos.setI(center.getI() / (2 << prediction_size) + jobsize * side_jobs_imag);
 	layers[newFreeIndex]->frame_pos.setR(center.getR() / (2 << prediction_size) - jobsize * side_jobs_imag);
 	layers[newFreeIndex]->invalidate();

@@ -16,13 +16,10 @@ constexpr static auto side_jobs_real = ((SCREEN_WIDTH *  (1 + 2 * prediction_siz
 
 class FrameContainer{
   public:
-	std::vector<std::vector<payload>> frame_buffer;
-	std::vector<bool> valid = std::vector<bool>(container_height * container_width);
+	explicit FrameContainer(const double scale=0);
 
 	// position of top left corner in multiples of scale at the start of the program
 	Point frame_pos;
-	explicit FrameContainer(const double scale=0);
-
 	/**
 	 * Invalidates all jobs in a layer
 	 */
@@ -77,11 +74,21 @@ class FrameContainer{
 	*/
 	std::vector<Job> shift_down(size_t amount=1);
 
+	[[nodiscard]] double getScale() const {
+		return scale;
+	}
+
+	void setScale(double s) {
+		scale = s;
+	}
+
+private:
 	int offset_r;
 	int offset_i;
 	double scale;
+	std::vector<bool> valid = std::vector<bool>(container_height * container_width);
+	std::vector<std::vector<payload>> frame_buffer;
 
-private:
 
 	/**
 	 * Converts a Job's top-left coordinate to an index in the job container grid.
