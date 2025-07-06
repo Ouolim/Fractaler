@@ -3,6 +3,7 @@
 Tento software zobrazuje Mandelbrotovu množinu, umožňuje uživateli se po ní pohybovat a přibližovat/oddalovat. 
 Zároveň si udržuje přepočítané okolí zobrazované části fraktálu + několik kopií různého přiblížení a v mezičase si
 tyto části předpočítává, aby uživatel nemusel při pohybu čekat
+
 ## Konfigurace
 Pro konfiguraci je možné upravit konstanty v *src/constants.h*. Je možné změnit šířku a výšku okna (musí být stejné),
 maximální počet iterací nebo velikost pracovní jednotky. Také je možné změnit množství dat, které si aplikace předpočítává.
@@ -51,8 +52,10 @@ je efektivně nový nejpravější. Jeho fyzická pozice v paměti ale zůstáv�
 |________|           |X_______|
 ```
 
-FrameContainerů je několik, odpovídají přibližovacím vrstvám. Jsou uloženy v poli *layers*, které je také cyklické.
-Při přiblížení dojde na posunutí aktivní vrstvy. Jeden Container vypadne z rozsahu - je nahrazen novým ve směru posunutí.
+### Layers
+FrameContainerů je několik, odpovídají přibližovacím vrstvám. Jsou uloženy v třídě layers, lterá je vlastní. Třída je
+také cyklická. Při přiblížení dojde na posunutí aktivní vrstvy. Jeden Container vypadne z rozsahu - je nahrazen
+novým ve směru posunutí.
  
 Při posouvání v nějakém směru se posunu o 2^hloubka násobek v každé vrstvě pod ní. Je tomu protože ZOOMING_FACTOR
 je napevno nastaven na 0.5, neboli v hloubce o jedna níže je každý pixel dvakrát širší, proto je nutné se posuouvat
@@ -81,60 +84,5 @@ V případě ukončení (`SDL_EVENT_QUIT`) se nastaví `running = false` a smyč
 
 
 ## UML diagram dat
-```
-+-------------------+
-|     Point         |
-+-------------------+
-| - r: long int     |
-| - i: long int     |
-+-------------------+
-
-+-------------------+
-|     Job           |
-+-------------------+
-| - topLeft: Point  |
-| - scale: double   |
-+-------------------+
-
-+---------------------------+
-|    FrameContainer         |
-+---------------------------+
-| - frame_buffer:           |
-|   vector<vector<payload>> |
-| - valid: vector<bool>     |
-| - frame_pos: Point        |
-| - offset_r: int           |
-| - offset_i: int           |
-| - scale: double           |
-+---------------------------+
-| +invalidate()             |
-| +emplace_job(Job, payload)|
-| +get_payload(Job): payload|
-| +shift_left()             |
-| +shift_right()            |
-| +shift_up()               |
-| +shift_down()             |
-| +jobs_inside():vector<Job>|
-| -JobToIndex(Job):         |
-| optional<                 |
-|   pair<size_t,size_t>     |
-|         >                 |
-+---------------------------+
-
-+----------------------------------+
-| <<type>> payload                 |
-+----------------------------------+
-| = array<size_t, jobsize*jobsize> |
-+----------------------------------+
-
-+------------------------------------------+
-| <<global>> queues                        |
-+------------------------------------------+
-| +job_queue: queue<Job>                   |
-| +result_queue: queue<pair<Job, payload>> |
-| +result_mutex: mutex                     |
-| +job_mutex: mutex                        |
-| +job_cv: condition_variable              |
-+------------------------------------------+
-```
+![UML](uml.jpg)
 Zbytek dokumentace v podobě docstringů v kódu.

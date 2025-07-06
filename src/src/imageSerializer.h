@@ -4,7 +4,6 @@
 #include "coloring.h"
 #include "job.h"
 #include "layers.h"
-#include <iostream>
 
 class ImageSerializer {
 public:

@@ -1,5 +1,4 @@
 #include <SDL3/SDL.h>
-#include <cassert>
 #include <fstream>
 #include <iostream>
 #include <thread>
@@ -112,7 +111,6 @@ void sdlMainLoop(WorkerContext &context, Layers &layers) {
     // render visible payloads on screen
     {
       std::lock_guard<std::mutex> lock(context.result_mutex);
-
       // render on screen
       for (int real = -jobsize; real <= SCREEN_WIDTH; real += jobsize) {
         for (int imag = -jobsize; imag <= SCREEN_HEIGHT; imag += jobsize) {
