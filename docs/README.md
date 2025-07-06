@@ -16,9 +16,21 @@ cmake .. .
 cmake --build .
 ./Fractaler
 ```
-## Závislosti
-- knihovna SDL3, která je přibalena jako submodul a při kompilaci by se měla zalinkovat
-- cmake
+
+## SW požadavky
+**Operační systém:**
+- Linux , Windows 10+.
+- Musí podporovat SDL3 a vícevláknové programy.
+
+**Kompilátor:**
+- Kompilátor s podporou C++17 (nebo novější)
+
+**Knihovny:**
+- SDL3 - přibalena jako submodul
+
+## HW požadavky
+- **RAM** alespoň 2 GB
+
 
 ## Ovládání
 Při spuštění programu se objeví Mandelbrotova množina ve výchozí poloze.
