@@ -1,9 +1,7 @@
 #include "worker.h"
 #include <iostream>
-#include "job.h"
 #include "constants.h"
 #include <complex>
-
 
 /**
  * Calculater the escape iteration of sequence of Mandelbrot set fractal. Could be
@@ -31,7 +29,7 @@ static uint32_t escapeIteration(const double real, const double imag) {
  * Worker thread that gets jobs, computes them and writes them back.
  * @return Never returns
  */
-[[noreturn]] void workerThread() {
+[[noreturn]] void workerThread(WorkerContext& context) {
     #ifdef DEBUG
     std::cout << "Worker started" << std::endl;
     #endif
@@ -39,23 +37,29 @@ static uint32_t escapeIteration(const double real, const double imag) {
     while (true) {
         Job job{};
         {
-            std::unique_lock<std::mutex> lock(job_mutex);
-            job_cv.wait(lock, [] {return !job_queue.empty();});
-            job = job_queue.front();
-            job_queue.pop();
+            std::unique_lock<std::mutex> lock(context.job_mutex);
+            context.job_cv.wait(lock, [&context] {return !context.job_queue.empty();});
+            job = context.job_queue.front();
+            context.job_queue.pop();
         }
 
         payload result{};
 
-        for (int r = 0; r<jobsize;r++) {
-            for (int i = 0; i<jobsize; i++) {
-                result[r * jobsize + i] = escapeIteration((job.topLeft.r + r) * job.scale, (job.topLeft.i - i) * job.scale);
+        const Point& topLeft = job.getTopLeft();
+        double scale = job.getScale();
+        long int base_r = topLeft.getR();
+        long int base_i = topLeft.getI();
+
+        for (int r = 0; r < jobsize; r++) {
+            for (int i = 0; i < jobsize; i++) {
+                result[r * jobsize + i] = escapeIteration((base_r + r) * scale, (base_i - i) * scale);
             }
         }
 
+
         {
-            std::lock_guard<std::mutex> lock(result_mutex);
-            result_queue.emplace(job, result);
+            std::lock_guard<std::mutex> lock(context.result_mutex);
+            context.result_queue.emplace(job, result);
         }
     }
 }
