@@ -12,13 +12,12 @@ set(SDL_STATIC ON CACHE BOOL "" FORCE)
 add_subdirectory(SDL)
 
 add_executable(Fractaler main.cpp
-        src/constants.h
-        src/worker.h
         src/worker.cpp
-        src/job.h
         src/job.cpp
         src/SDLInterface.cpp
-        src/SDLInterface.h
+        src/frameContainer.cpp
+        src/layers.cpp
 )
+
 target_link_libraries(Fractaler PRIVATE SDL3::SDL3)
 #target_link_libraries(Fractaler SDL3::SDL3)

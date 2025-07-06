@@ -2,7 +2,7 @@
 
 #include "SDLInterface.h"
 #include "constants.h"
-
+#include <cstdint>
 
 /**
  * Converts color in RRGGBBAA format to triplet of those numbers
@@ -86,7 +86,6 @@ RGB escape_color(const uint32_t iter){
     return convert((r << 16) | (g << 8) | b);
 }
 
-
 /**
  * Renders given payload to screen. Uses SDL textures to write only once.
  * @param x x coordinate of top left corner of payload
@@ -106,8 +105,7 @@ void renderPayload(const size_t x, const size_t y, const payload &p) {
         return;
     }
 
-    auto *dst = static_cast < color_t *>(pixels);
-
+    auto *dst = static_cast <color_t*>(pixels);
     for (int i = 0; i < jobsize; ++i) {
         for (int j = 0; j < jobsize; ++j) {
             const size_t idx = i * jobsize + j;
@@ -125,8 +123,7 @@ void renderPayload(const size_t x, const size_t y, const payload &p) {
     }
 
     SDL_UnlockTexture(texture);
-
-    const SDL_FRect dst_rect = { static_cast<float>(x), static_cast<float>(y),
+    const SDL_FRect dst_rect = {static_cast<float>(x), static_cast<float>(y),
                                 static_cast<float>(jobsize), static_cast<float>(jobsize)};
 
     SDL_RenderTexture(renderer, texture, nullptr, &dst_rect);

@@ -31,5 +31,6 @@ Pohyb:
 - K - oddálení fraktálu
 
 Ostatní:
-- P - uložení aktuálně zobrazeného fraktálu do souboru output.bmp do místa, odkud byl program spuštěn.Uložený soubor bude přepsán při každém dalším uložení. 
+- P - uložení aktuálně zobrazeného fraktálu do souboru output.bmp do místa, odkud byl program spuštěn.Uložený 
+soubor bude přepsán při každém dalším uložení. 
 - R – náhodně změní barevné schéma (lze opakovaně).
