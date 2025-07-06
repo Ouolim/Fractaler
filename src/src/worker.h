@@ -11,7 +11,6 @@ struct WorkerContext {
     std::mutex job_mutex;
     std::condition_variable job_cv;
     std::queue<Job> job_queue;
-
     std::queue<std::pair<Job, payload>> result_queue;
     std::mutex result_mutex;
 };

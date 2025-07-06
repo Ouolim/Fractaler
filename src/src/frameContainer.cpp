@@ -163,3 +163,11 @@ std::vector<Job> FrameContainer::shift_down(size_t amount) {
 	return std::make_pair(fix_real(real), fix_imag(imag));
 }
 
+
+[[nodiscard]] double FrameContainer::getScale() const {
+	return scale;
+}
+
+void FrameContainer::setScale(double s) {
+	scale = s;
+}

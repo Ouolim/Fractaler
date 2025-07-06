@@ -10,6 +10,7 @@
 #include "src/job.h"
 #include "src/frameContainer.h"
 #include "src/layers.h"
+#include "src/coloring.h"
 
 /**
  * Main loop of the running application
@@ -23,6 +24,7 @@ void sdlMainLoop(WorkerContext& context, Layers& layers) {
 	// initial position
 	Point position = init_pos;
 	double scale = init_scale;
+	ColoringInfo colors_context{};
 
 	bool running = true;
 	while (running) {
@@ -100,9 +102,7 @@ void sdlMainLoop(WorkerContext& context, Layers& layers) {
 			//	}
 
 				if (e.key.key == SDLK_R) {
-					hue_offset = std::abs(std::sin(3.1415926 * hue_offset*hue_offset + 171.23333))*360;
-					saturation = std::abs(std::sin(12.9898 * saturation*value + 78.233));
-					value = std::abs(std::sin(12.9898 * value*saturation + 78.233));
+					colors_context.randomize();
 				}
 			}
 		}
@@ -116,7 +116,7 @@ void sdlMainLoop(WorkerContext& context, Layers& layers) {
 				for (int imag = -jobsize; imag <= SCREEN_HEIGHT; imag += jobsize) {
 					auto job = Job{{real + position.getR(), -imag + position.getI()}, scale};
 					auto p = layers.get_layer()->get_payload(job);
-					renderPayload(real, imag, p);
+					renderPayload(real, imag, p, colors_context);
 				}
 			}
 		}

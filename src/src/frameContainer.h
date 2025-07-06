@@ -74,13 +74,9 @@ class FrameContainer{
 	*/
 	std::vector<Job> shift_down(size_t amount=1);
 
-	[[nodiscard]] double getScale() const {
-		return scale;
-	}
+	[[nodiscard]] double getScale() const;
 
-	void setScale(double s) {
-		scale = s;
-	}
+	void setScale(double s);
 
 private:
 	int offset_r;

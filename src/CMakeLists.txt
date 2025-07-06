@@ -17,6 +17,7 @@ add_executable(Fractaler main.cpp
         src/SDLInterface.cpp
         src/frameContainer.cpp
         src/layers.cpp
+        src/coloring.cpp
 )
 
 target_link_libraries(Fractaler PRIVATE SDL3::SDL3)
