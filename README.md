@@ -1,5 +1,5 @@
-- [specifikace](specification.md).
-- [programátorská dokumentace](programmer_docs.md)
+- [specifikace](docs/specification.md).
+- [programátorská dokumentace](docs/programmer_docs.md)
 
 # Uživatelská dokumentace
 ## Instalace
@@ -34,7 +34,7 @@ cmake --build .
 
 ## Ovládání
 Při spuštění programu se objeví Mandelbrotova množina ve výchozí poloze.
-![Takto bude aplikace vypadat po spuštění](example_run.bmp)
+![Takto bude aplikace vypadat po spuštění](docs/example_run.bmp)
 
 Pohyb:
 - W, S - posun fraktálu nahoru/dolů

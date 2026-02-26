@@ -9,7 +9,6 @@ Pro konfiguraci je možné upravit konstanty v *src/constants.h*. Je možné zm�
 maximální počet iterací nebo velikost pracovní jednotky. Také je možné změnit množství dat, které si aplikace předpočítává.
 Pozor, pro *prediction_size > 1* je to velmi pomalé
 
-
 ## Mandelbrotova množina
 Mandelbrotova množina je množina komplexních čísel, jejichž rekurentní posloupnost ```z_n = z_n-1**2 + c```, kde c je
 dané komplexní číslo nediveguje. Program toto zjišťuje postupným počítáním této posloupnosti. Je dokázané, že kdykoli
@@ -25,7 +24,7 @@ v *src/worker.cpp*. Tato funkce počítá počet iterací, než se daná posloup
 
 Skupina pixelů jsou reprezentovány horním rohem čtverců velikosti *jobsize*. Toto je struktura Job, ke které je
 přibalena škála - to je velikost jednoho pixelu v komplexní rovině. Každé instanci této struktury je workerem spočítán
-payload. To je čtverec výsledků iterační funkce pro dané pixely. Kvůli nepřesnosti floatů (y - x + x \= f) jsou body
+payload. To je čtverec výsledků iterační funkce pro dané pixely. Kvůli nepřesnosti floatů (y - x + x \= y) jsou body
 reprezentovány jako násobky škály, tedy je převod na komplexní číslo prováděn až při výpočtu. Díky tomu jsou souřadnice
 bodů zároveň souřadnicemi bodů na zobrazované obrazovce. 
 
@@ -53,7 +52,7 @@ je efektivně nový nejpravější. Jeho fyzická pozice v paměti ale zůstáv�
 ```
 
 ### Layers
-FrameContainerů je několik, odpovídají přibližovacím vrstvám. Jsou uloženy v třídě layers, lterá je vlastní. Třída je
+FrameContainerů je několik, odpovídají přibližovacím vrstvám. Jsou uloženy v třídě layers, která je vlastní. Třída je
 také cyklická. Při přiblížení dojde na posunutí aktivní vrstvy. Jeden Container vypadne z rozsahu - je nahrazen
 novým ve směru posunutí.
  
